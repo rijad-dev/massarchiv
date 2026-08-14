@@ -1,6 +1,10 @@
-// LLM-Proxy für Ollama und Cloud-APIs (Text-Analyse und Vision-Extraktion).
+// LLM-Proxy für Ollama und Cloud-APIs (Text-Analyse, Vision-Extraktion, Chat).
 // Ausgelagert aus server.js. Antwortet immer mit der rohen Provider-Response —
 // das Parsing übernimmt der Frontend-Client (src/utils/llm.js).
+//
+// Spiegelt bewusst die Payload-Logik aus src/utils/llm.js: im Dateimodus ruft der
+// Browser die Anbieter direkt auf, im Servermodus läuft es hier durch. Änderungen
+// an Payloads müssen IMMER in beiden Dateien passieren.
 
 import { fetch as undiciFetch, Agent } from 'undici';
 
@@ -34,27 +38,89 @@ function validateImages(images) {
   });
 }
 
-async function callProvider({ provider, model, systemPrompt, userPrompt, images, ollamaUrl, apiKey, customBaseUrl }) {
+// Baut die Nachrichtenliste für Anbieter im OpenAI-/Ollama-Stil.
+function buildMessages(systemPrompt, history, userContent) {
+  return [
+    { role: 'system', content: systemPrompt },
+    ...history.map(m => ({ role: m.role, content: m.content })),
+    { role: 'user', content: userContent }
+  ];
+}
+
+// Gemini kennt keine System-Rolle in `contents` — der System-Prompt wird dem
+// ERSTEN Turn vorangestellt, Rollen heißen 'user'/'model', Bilder hängen nur am
+// letzten Turn. Ohne `history` identisch zur früheren Ein-Turn-Fassung.
+function buildGeminiContents(systemPrompt, history, userPrompt, images) {
+  const turns = [...history.map(m => ({ role: m.role, content: m.content })), { role: 'user', content: userPrompt }];
+  turns[0] = { ...turns[0], content: `${systemPrompt}\n\nNutzer-Anfrage:\n${turns[0].content}` };
+  return turns.map((t, i) => {
+    const parts = [{ text: t.content }];
+    if (i === turns.length - 1) {
+      images.forEach(img => parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } }));
+    }
+    return { role: t.role === 'assistant' ? 'model' : 'user', parts };
+  });
+}
+
+const MAX_HISTORY_MESSAGES = 20;
+const MAX_HISTORY_MESSAGE_LENGTH = 8000;
+const MAX_HISTORY_TOTAL_LENGTH = 60000;
+
+// Validiert den Gesprächsverlauf aus dem Request-Body: [{ role, content }].
+// Anthropic verlangt strikte Abwechslung beginnend mit 'user' — wird hier
+// durchgesetzt, damit ein fehlerhafter Client einen klaren 400er bekommt statt
+// eines undurchsichtigen Provider-Fehlers.
+function validateHistory(history) {
+  if (history === undefined || history === null) return [];
+  if (!Array.isArray(history)) throw new Error('history muss ein Array sein');
+  if (history.length > MAX_HISTORY_MESSAGES) {
+    throw new Error(`Maximal ${MAX_HISTORY_MESSAGES} Nachrichten im Verlauf`);
+  }
+  let total = 0;
+  return history.map((msg, i) => {
+    if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) {
+      throw new Error("Jede Verlaufsnachricht braucht role 'user' oder 'assistant'");
+    }
+    if (typeof msg.content !== 'string' || !msg.content) {
+      throw new Error('Jede Verlaufsnachricht braucht einen nicht-leeren content');
+    }
+    if (msg.content.length > MAX_HISTORY_MESSAGE_LENGTH) {
+      throw new Error(`Verlaufsnachricht zu lang (max. ${MAX_HISTORY_MESSAGE_LENGTH} Zeichen)`);
+    }
+    const expected = i % 2 === 0 ? 'user' : 'assistant';
+    if (msg.role !== expected) {
+      throw new Error("Der Verlauf muss mit 'user' beginnen und sich strikt abwechseln");
+    }
+    total += msg.content.length;
+    if (total > MAX_HISTORY_TOTAL_LENGTH) {
+      throw new Error(`Verlauf insgesamt zu lang (max. ${MAX_HISTORY_TOTAL_LENGTH} Zeichen)`);
+    }
+    return { role: msg.role, content: msg.content };
+  });
+}
+
+async function callProvider({ provider, model, systemPrompt, userPrompt, images, history = [], responseFormat = 'json', ollamaUrl, apiKey, customBaseUrl }) {
   if (provider === 'ollama') {
     const url = ollamaUrl || 'http://localhost:11434';
-    const userMessage = { role: 'user', content: userPrompt };
+    const messages = buildMessages(systemPrompt, history, userPrompt);
+    const userMessage = messages[messages.length - 1];
     if (images.length > 0) userMessage.images = images.map(i => i.data);
 
     const payload = {
       model: model || (images.length > 0 ? 'qwen2.5vl:7b' : 'llama3'),
-      messages: [
-        { role: 'system', content: systemPrompt },
-        userMessage
-      ],
-      stream: false,
-      format: 'json'
+      messages,
+      stream: false
     };
+    // Im Chat KEIN format:'json' setzen — der Schlüssel muss ganz fehlen, sonst
+    // presst Ollama die Prosa-Antwort in ein JSON-Objekt.
+    if (responseFormat !== 'text') payload.format = 'json';
     // Begrenzter Kontext: sonst lädt Ollama mit vollem 262k-Kontext (riesiger
     // KV-Cache → läuft auf CPU statt GPU) — gilt auch für große Text-Prompts
-    // (Garderoben-JSON bei Größenanalyse/Steckbrief-Ermittlung).
+    // (Garderoben-JSON bei Größenanalyse/Steckbrief-Ermittlung) und den Chat.
     payload.options = { num_ctx: 16384 };
-    if (images.length > 0) {
-      // Thinking-Modelle (qwen3.5, gemma4) ohne Denkphase antworten lassen. Nur für Vision validiert.
+    if (images.length > 0 || responseFormat === 'text') {
+      // Thinking-Modelle (qwen3.5, gemma4) ohne Denkphase antworten lassen. Im
+      // Chat zusätzlich nötig, damit keine <think>-Blöcke im Fließtext landen.
       payload.think = false;
     }
 
@@ -85,15 +151,13 @@ async function callProvider({ provider, model, systemPrompt, userPrompt, images,
   if (provider === 'gemini') {
     const geminiModel = model || 'gemini-1.5-flash';
     const baseUrl = customBaseUrl || 'https://generativelanguage.googleapis.com/v1beta';
-    const parts = [{ text: `${systemPrompt}\n\nNutzer-Anfrage:\n${userPrompt}` }];
-    images.forEach(i => parts.push({ inline_data: { mime_type: i.mimeType, data: i.data } }));
 
     const response = await fetch(`${baseUrl}/models/${geminiModel}:generateContent?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json' }
+        contents: buildGeminiContents(systemPrompt, history, userPrompt, images),
+        generationConfig: responseFormat === 'text' ? {} : { responseMimeType: 'application/json' }
       }),
       signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
     });
@@ -123,11 +187,10 @@ async function callProvider({ provider, model, systemPrompt, userPrompt, images,
       },
       body: JSON.stringify({
         model: openAiModel,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent }
-        ],
-        response_format: { type: 'json_object' }
+        messages: buildMessages(systemPrompt, history, userContent),
+        // Im Chat weglassen statt {type:'text'} zu senden — manche
+        // OpenAI-kompatiblen Endpunkte lehnen den expliziten Text-Modus ab.
+        ...(responseFormat === 'text' ? {} : { response_format: { type: 'json_object' } })
       }),
       signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
     });
@@ -160,7 +223,12 @@ async function callProvider({ provider, model, systemPrompt, userPrompt, images,
         model: claudeModel,
         max_tokens: 2048,
         system: systemPrompt,
-        messages: [{ role: 'user', content: userContent }]
+        // Anthropic verlangt strikte Abwechslung beginnend mit 'user' — dafür
+        // sorgt buildChatHistory() in src/utils/chatSession.js.
+        messages: [
+          ...history.map(m => ({ role: m.role, content: m.content })),
+          { role: 'user', content: userContent }
+        ]
       }),
       signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
     });
@@ -175,8 +243,11 @@ async function callProvider({ provider, model, systemPrompt, userPrompt, images,
   throw new Error(`Unbekannter Anbieter: ${provider}`);
 }
 
-// Express-Handler für POST /api/analyze und POST /api/extract
+// Express-Handler für POST /api/analyze, /api/extract und /api/chat
 export async function handleLLMRequest(req, res) {
+  let images;
+  let history;
+  let responseFormat;
   try {
     const { provider, systemPrompt, userPrompt } = req.body || {};
     if (!provider) return res.status(400).json({ error: 'provider fehlt' });
@@ -184,10 +255,20 @@ export async function handleLLMRequest(req, res) {
       return res.status(400).json({ error: 'systemPrompt und userPrompt müssen Strings sein' });
     }
 
-    const images = validateImages(req.body.images);
-    console.log(`Forwarding ${images.length > 0 ? 'vision' : 'text'} request to ${provider} proxy...`);
+    // Ungültige Eingaben sind Client-Fehler (400), nicht Serverfehler (500) —
+    // deshalb getrennt vom eigentlichen Provider-Aufruf validieren.
+    images = validateImages(req.body.images);
+    history = validateHistory(req.body.history);
+    responseFormat = req.body.responseFormat === 'text' ? 'text' : 'json';
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
 
-    const data = await callProvider({ ...req.body, images });
+  try {
+    const kind = responseFormat === 'text' ? 'chat' : (images.length > 0 ? 'vision' : 'text');
+    console.log(`Forwarding ${kind} request to ${req.body.provider} proxy...`);
+
+    const data = await callProvider({ ...req.body, images, history, responseFormat });
     res.json(data);
   } catch (error) {
     console.error('API-Proxy-Fehler:', error);

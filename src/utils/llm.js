@@ -1,6 +1,12 @@
-// Zentraler LLM-Client für Analyse (Text) und Extraktion (Vision).
-// Routet je nach Speicher-Modus über den Express-Proxy (/api/analyze, /api/extract)
-// oder direkt aus dem Browser (localStorage-/Dateimodus).
+// Zentraler LLM-Client für Analyse (Text), Extraktion (Vision) und Chat.
+// Routet je nach Speicher-Modus über den Express-Proxy (/api/analyze, /api/extract,
+// /api/chat) oder direkt aus dem Browser (localStorage-/Dateimodus).
+//
+// Zwei Betriebsarten, gesteuert über `responseFormat`:
+//   'json' (Default) — Analyse/Extraktion: erzwingt JSON und gibt das geparste Objekt zurück.
+//   'text'           — Chat: liefert Fließtext als String zurück.
+// Zusätzlich nimmt der Client mit `history` einen Gesprächsverlauf entgegen.
+// Beide Parameter haben Defaults, die das bisherige Verhalten exakt reproduzieren.
 
 import { api } from './api';
 import { DEFAULT_OLLAMA_TEXT_MODEL, DEFAULT_OLLAMA_VISION_MODEL } from './helpers';
@@ -39,16 +45,64 @@ export function parseRawJSON(text) {
   throw new Error('Unvollständige JSON-Antwort');
 }
 
-export function extractProviderText(provider, data) {
-  if (provider === 'ollama') return data.message?.content || '{}';
-  if (provider === 'gemini') return data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-  if (provider === 'openai') return data.choices?.[0]?.message?.content || '{}';
-  if (provider === 'anthropic') return data.content?.find(b => b.type === 'text')?.text || '{}';
+// `fallback` greift, wenn der Anbieter gar keinen Text geliefert hat. Für den
+// JSON-Modus ist '{}' richtig (parseRawJSON macht daraus ein leeres Objekt); im
+// Chat würde dieser String jedoch als vermeintliche Antwort erscheinen — dort
+// wird deshalb '' übergeben und der leere Fall vom Aufrufer als Fehler behandelt.
+export function extractProviderText(provider, data, fallback = '{}') {
+  if (provider === 'ollama') return data.message?.content || fallback;
+  if (provider === 'gemini') return data.candidates?.[0]?.content?.parts?.[0]?.text || fallback;
+  if (provider === 'openai') return data.choices?.[0]?.message?.content || fallback;
+  if (provider === 'anthropic') return data.content?.find(b => b.type === 'text')?.text || fallback;
   return typeof data === 'string' ? data : JSON.stringify(data);
 }
 
+// Wandelt die Roh-Antwort je nach Modus in das Ergebnis von callLLM um.
+function finalizeResponse(provider, data, responseFormat) {
+  if (responseFormat !== 'text') return parseRawJSON(extractProviderText(provider, data));
+  const text = extractProviderText(provider, data, '').trim();
+  if (!text) throw new Error('Die KI hat keine Antwort geliefert.');
+  return text;
+}
+
+// Verknüpft das feste Timeout mit einem optionalen Abbruch-Signal des Nutzers.
+// AbortSignal.any gibt es erst in neueren Browsern — ohne Fallback würde der
+// Abbrechen-Knopf sonst die ganze Anfrage sprengen statt sie nur zu beenden.
+function requestSignal(timeoutMs, userSignal) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!userSignal) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([timeout, userSignal]);
+  return userSignal.aborted ? userSignal : timeout;
+}
+
+// Baut die Nachrichtenliste für Anbieter im OpenAI-/Ollama-Stil.
+// `history`: [{ role: 'user'|'assistant', content }] — ohne den laufenden Turn.
+function buildMessages(systemPrompt, history, userContent) {
+  return [
+    { role: 'system', content: systemPrompt },
+    ...history.map(m => ({ role: m.role, content: m.content })),
+    { role: 'user', content: userContent }
+  ];
+}
+
+// Gemini kennt keine System-Rolle in `contents` — der System-Prompt wird wie
+// bisher dem ERSTEN Turn vorangestellt. Rollen heißen dort 'user'/'model'.
+// Bilder hängen nur am letzten Turn (dem laufenden). Ohne `history` ist das
+// Ergebnis identisch zur früheren Ein-Turn-Fassung.
+function buildGeminiContents(systemPrompt, history, userPrompt, images) {
+  const turns = [...history.map(m => ({ role: m.role, content: m.content })), { role: 'user', content: userPrompt }];
+  turns[0] = { ...turns[0], content: `${systemPrompt}\n\nNutzer-Anfrage:\n${turns[0].content}` };
+  return turns.map((t, i) => {
+    const parts = [{ text: t.content }];
+    if (i === turns.length - 1) {
+      images.forEach(img => parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } }));
+    }
+    return { role: t.role === 'assistant' ? 'model' : 'user', parts };
+  });
+}
+
 // images: [{ mimeType, data }] — data = Base64 ohne "data:"-Prefix
-async function fetchClientSideLLM(settings, systemPrompt, userPrompt, images) {
+async function fetchClientSideLLM(settings, systemPrompt, userPrompt, images, history, responseFormat, signal) {
   const {
     provider,
     ollamaUrl = 'http://localhost:11434',
@@ -61,30 +115,32 @@ async function fetchClientSideLLM(settings, systemPrompt, userPrompt, images) {
   const hasImages = images.length > 0;
 
   if (provider === 'ollama') {
-    const userMessage = { role: 'user', content: userPrompt };
+    const messages = buildMessages(systemPrompt, history, userPrompt);
+    const userMessage = messages[messages.length - 1];
     if (hasImages) userMessage.images = images.map(i => i.data);
     const payload = {
       model: hasImages ? ollamaVisionModel : ollamaModel,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        userMessage
-      ],
-      stream: false,
-      format: 'json'
+      messages,
+      stream: false
     };
+    // Im Chat KEIN format:'json' setzen — der Schlüssel muss ganz fehlen, sonst
+    // presst Ollama die Prosa-Antwort in ein JSON-Objekt.
+    if (responseFormat !== 'text') payload.format = 'json';
     // Kontext begrenzen (sonst 262k-KV-Cache → CPU statt GPU) — gilt auch für
-    // Text-Anfragen mit großem Garderoben-JSON (Größenanalyse, Steckbrief-Ermittlung).
+    // Text-Anfragen mit großem Garderoben-JSON (Größenanalyse, Steckbrief-Ermittlung)
+    // und für den Chat (Garderoben-Kontext + Verlauf + Screenshot ≈ 7-9k Token).
     payload.options = { num_ctx: 16384 };
-    if (hasImages) {
+    if (hasImages || responseFormat === 'text') {
       // Thinking-Phase überspringen — Modelle ohne Thinking lehnen das ab,
-      // dann einmal ohne "think" erneut versuchen. Nur für Vision validiert.
+      // dann einmal ohne "think" erneut versuchen. Im Chat zusätzlich nötig,
+      // damit keine <think>-Blöcke im Fließtext landen.
       payload.think = false;
     }
     const doRequest = () => fetch(`${ollamaUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS)
+      signal: requestSignal(OLLAMA_TIMEOUT_MS, signal)
     });
     let response = await doRequest();
     if (!response.ok) {
@@ -95,25 +151,23 @@ async function fetchClientSideLLM(settings, systemPrompt, userPrompt, images) {
       }
       if (!response.ok) throw new Error(`Ollama Server returned status ${response.status}`);
     }
-    return parseRawJSON(extractProviderText('ollama', await response.json()));
+    return finalizeResponse('ollama', await response.json(), responseFormat);
   }
 
   if (provider === 'gemini') {
     const model = apiModel || 'gemini-1.5-flash';
     const baseUrl = customBaseUrl || 'https://generativelanguage.googleapis.com/v1beta';
-    const parts = [{ text: `${systemPrompt}\n\nNutzer-Anfrage:\n${userPrompt}` }];
-    images.forEach(i => parts.push({ inline_data: { mime_type: i.mimeType, data: i.data } }));
     const response = await fetch(`${baseUrl}/models/${model}:generateContent?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json' }
+        contents: buildGeminiContents(systemPrompt, history, userPrompt, images),
+        generationConfig: responseFormat === 'text' ? {} : { responseMimeType: 'application/json' }
       }),
-      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
+      signal: requestSignal(CLOUD_TIMEOUT_MS, signal)
     });
     if (!response.ok) throw new Error(`Gemini Server returned status ${response.status}`);
-    return parseRawJSON(extractProviderText('gemini', await response.json()));
+    return finalizeResponse('gemini', await response.json(), responseFormat);
   }
 
   if (provider === 'openai') {
@@ -133,16 +187,15 @@ async function fetchClientSideLLM(settings, systemPrompt, userPrompt, images) {
       },
       body: JSON.stringify({
         model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent }
-        ],
-        response_format: { type: 'json_object' }
+        messages: buildMessages(systemPrompt, history, userContent),
+        // Im Chat weglassen statt {type:'text'} zu senden — manche
+        // OpenAI-kompatiblen Endpunkte lehnen den expliziten Text-Modus ab.
+        ...(responseFormat === 'text' ? {} : { response_format: { type: 'json_object' } })
       }),
-      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
+      signal: requestSignal(CLOUD_TIMEOUT_MS, signal)
     });
     if (!response.ok) throw new Error(`OpenAI Server returned status ${response.status}`);
-    return parseRawJSON(extractProviderText('openai', await response.json()));
+    return finalizeResponse('openai', await response.json(), responseFormat);
   }
 
   if (provider === 'anthropic') {
@@ -165,23 +218,36 @@ async function fetchClientSideLLM(settings, systemPrompt, userPrompt, images) {
         model,
         max_tokens: 2048,
         system: systemPrompt,
-        messages: [{ role: 'user', content: userContent }]
+        // Anthropic verlangt strikte Abwechslung beginnend mit 'user' — dafür
+        // sorgt buildChatHistory() in utils/chatSession.js.
+        messages: [
+          ...history.map(m => ({ role: m.role, content: m.content })),
+          { role: 'user', content: userContent }
+        ]
       }),
-      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
+      signal: requestSignal(CLOUD_TIMEOUT_MS, signal)
     });
     if (!response.ok) throw new Error(`Anthropic Server returned status ${response.status}`);
-    return parseRawJSON(extractProviderText('anthropic', await response.json()));
+    return finalizeResponse('anthropic', await response.json(), responseFormat);
   }
 
   throw new Error(`Anbieter '${provider}' wird im Dateimodus nicht direkt unterstützt.`);
 }
 
-// Zentrale Einstiegsfunktion. endpoint: 'analyze' (Text) oder 'extract' (Vision).
-// Gibt das geparste JSON-Objekt der LLM-Antwort zurück.
-export async function callLLM({ settings, storageMode, systemPrompt, userPrompt, images = [], endpoint = 'analyze' }) {
+// Zentrale Einstiegsfunktion. endpoint: 'analyze' (Text), 'extract' (Vision) oder 'chat'.
+// responseFormat 'json' → geparstes Objekt (Default), 'text' → Fließtext-String.
+// history: bisheriger Gesprächsverlauf [{ role, content }] ohne den laufenden Turn.
+// forceVisionModel: hält bei Ollama das Vision-Modell fest, auch wenn dieser Turn
+//   kein Bild mitschickt — sonst lädt Ollama mitten im Chat ein anderes Modell nach.
+export async function callLLM({
+  settings, storageMode, systemPrompt, userPrompt,
+  images = [], endpoint = 'analyze',
+  history = [], responseFormat = 'json', forceVisionModel = false, signal
+}) {
   if (storageMode === 'sqlite') {
+    const useVision = images.length > 0 || forceVisionModel;
     const model = settings.provider === 'ollama'
-      ? (images.length > 0 ? (settings.ollamaVisionModel || DEFAULT_OLLAMA_VISION_MODEL) : settings.ollamaModel)
+      ? (useVision ? (settings.ollamaVisionModel || DEFAULT_OLLAMA_VISION_MODEL) : settings.ollamaModel)
       : settings.apiModel;
 
     const data = await api.post(`/api/${endpoint}`, {
@@ -190,15 +256,21 @@ export async function callLLM({ settings, storageMode, systemPrompt, userPrompt,
       systemPrompt,
       userPrompt,
       images,
+      history,
+      responseFormat,
       ollamaUrl: settings.ollamaUrl,
       apiKey: settings.apiKey,
       customBaseUrl: settings.customBaseUrl
-    });
+    }, { signal });
 
-    return parseRawJSON(extractProviderText(settings.provider, data));
+    return finalizeResponse(settings.provider, data, responseFormat);
   }
 
-  return fetchClientSideLLM(settings, systemPrompt, userPrompt, images);
+  const effectiveSettings = forceVisionModel && settings.provider === 'ollama'
+    ? { ...settings, ollamaModel: settings.ollamaVisionModel || DEFAULT_OLLAMA_VISION_MODEL }
+    : settings;
+
+  return fetchClientSideLLM(effectiveSettings, systemPrompt, userPrompt, images, history, responseFormat, signal);
 }
 
 // Listet lokal installierte Ollama-Modelle für das Modell-Dropdown in den Einstellungen.

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, ImagePlus, Trash2, Star, Pencil, Loader2, Ruler, StickyNote, Link as LinkIcon } from 'lucide-react';
 import Modal from './Modal';
+import Lightbox from './Lightbox';
 import { downscaleImage, persistImages } from '../utils/image';
 import { linkLabel, normalizeUrl } from '../utils/helpers';
 
@@ -15,11 +16,12 @@ function FitBadge({ fit }) {
 // Detailansicht eines Kleidungsstücks: Bildergalerie (beliebig viele Fotos —
 // Vorderseite, Rückseite, Größentabelle, …), Bilder hinzufügen/löschen,
 // Titelbild wählen, Stammdaten + Größentabelle read-only.
-export default function GarmentDetail({ garment, storageMode, onClose, onEdit, onDelete, onUpdate }) {
+export default function GarmentDetail({ garment, storageMode, onClose, onEdit, onDelete, onUpdate, onOpenLink }) {
   const fileInputRef = useRef(null);
   const [index, setIndex] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [lightboxSrc, setLightboxSrc] = useState(null);
 
   const images = garment.images || [];
   const safeIndex = images.length === 0 ? 0 : Math.min(index, images.length - 1);
@@ -74,6 +76,7 @@ export default function GarmentDetail({ garment, storageMode, onClose, onEdit, o
   const hasChartValues = chart && chart.sizes?.some(s => s && s.trim());
 
   return (
+    <>
     <Modal
       onClose={onClose}
       label={`${garment.brand} — ${garment.name}`}
@@ -97,7 +100,13 @@ export default function GarmentDetail({ garment, storageMode, onClose, onEdit, o
           {current ? (
             <div className="space-y-2">
               <div className="relative border sm-border-graph rounded-sm overflow-hidden bg-black/5 flex items-center justify-center" style={{ height: 'min(45vh, 340px)' }}>
-                <img src={current.url} alt="" className="max-w-full max-h-full object-contain" />
+                <img
+                  src={current.url}
+                  alt=""
+                  onClick={() => setLightboxSrc(current.url)}
+                  className="max-w-full max-h-full object-contain cursor-zoom-in"
+                  title="Zum Vergrößern klicken"
+                />
                 {images.length > 1 && (
                   <>
                     <button
@@ -219,6 +228,7 @@ export default function GarmentDetail({ garment, storageMode, onClose, onEdit, o
                   href={normalizeUrl(l)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => { if (onOpenLink) { e.preventDefault(); onOpenLink(normalizeUrl(l)); } }}
                   className="text-xs sm-link flex items-center gap-1"
                 >
                   <LinkIcon size={11} /> {linkLabel(normalizeUrl(l))}
@@ -265,8 +275,10 @@ export default function GarmentDetail({ garment, storageMode, onClose, onEdit, o
 
         {/* Footer */}
         <div className="flex justify-between gap-2 px-5 py-4 border-t sm-border-graph sm-bg-card bg-black/[0.02] flex-wrap">
+          {/* Verschiebt in den Papierkorb (30 Tage wiederherstellbar) — daher
+              keine Rückfrage; das Rückgängig kommt als Toast-Aktion. */}
           <button
-            onClick={() => { if (window.confirm('Dieses Kleidungsstück wirklich löschen?')) { onDelete(garment.id); onClose(); } }}
+            onClick={() => { onDelete(garment.id); onClose(); }}
             className="sm-icon-btn-danger flex items-center gap-1.5 text-xs px-3 py-1.5 border border-[#A8412F]/30 rounded hover:bg-[#A8412F]/10 transition-all"
             type="button"
           >
@@ -280,5 +292,7 @@ export default function GarmentDetail({ garment, storageMode, onClose, onEdit, o
           </div>
         </div>
     </Modal>
+    <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
+    </>
   );
 }

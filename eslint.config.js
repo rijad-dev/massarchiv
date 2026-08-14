@@ -23,7 +23,7 @@ export default [
     },
   },
   {
-    files: ['server.js', 'db.js', 'llm-proxy.js', 'scripts/**/*.js', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'eslint.config.js'],
+    files: ['server.js', 'db.js', 'llm-proxy.js', 'browser-launcher.js', 'scripts/**/*.js', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',

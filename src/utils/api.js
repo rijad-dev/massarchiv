@@ -9,7 +9,11 @@ async function request(path, options = {}) {
       headers: { 'Content-Type': 'application/json' },
       ...options,
     });
-  } catch {
+  } catch (error) {
+    // Ein vom Nutzer abgebrochener Request ist kein Serverausfall — die
+    // AbortError-Kennung muss durchgereicht werden, damit der Aufrufer den
+    // Abbruch von einem echten Fehler unterscheiden kann.
+    if (error?.name === 'AbortError') throw error;
     throw new Error('Server nicht erreichbar');
   }
 
@@ -27,6 +31,7 @@ async function request(path, options = {}) {
 
 export const api = {
   get: (path) => request(path),
-  post: (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) }),
+  // `options` reicht z. B. ein AbortSignal durch (Abbrechen-Knopf im Chat).
+  post: (path, body, options = {}) => request(path, { method: 'POST', body: JSON.stringify(body), ...options }),
   delete: (path) => request(path, { method: 'DELETE' }),
 };

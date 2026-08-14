@@ -181,6 +181,68 @@ body {
   box-shadow: 0 4px 12px rgba(34,31,26,0.05);
 }
 
+/* --- KI-Chat --------------------------------------------------------------
+   Der Chat-Knopf sitzt dauerhaft unten rechts und übernimmt bewusst die
+   Formsprache von .sm-btn-primary (eckig, 2px Radius, Ink → Tape beim Hover)
+   statt eines runden Material-FABs — der wäre in diesem Papier-/Karo-Look ein
+   Fremdkörper.
+
+   z-Ebenen (vollständige Leiter): Modal 50 < Chat-Knopf 62 < Chat-Backdrop 63
+   < Chat-Panel 64 < Toast 66 < Tutorial 68/69 < Tutorial-Panel & Lightbox 70.
+   Der Knopf liegt bewusst ÜBER dem Modal, damit der Chat auch bei geöffnetem
+   Kleidungsstück-Detail erreichbar bleibt ("immer verfügbar"). */
+.sm-chat-fab {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  color: var(--paper);
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(34,31,26,0.25);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sm-chat-fab:hover {
+  background: var(--tape);
+  color: var(--ink);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(201,151,31,0.35);
+}
+.sm-chat-fab:active { transform: translateY(0); }
+.sm-chat-fab:focus-visible {
+  outline: 2px solid var(--tape);
+  outline-offset: 2px;
+}
+
+/* Gesprächsblasen: der Nutzer in Ink, die KI auf Kartenfarbe mit Goldkante —
+   dieselbe Logik wie bei .sm-btn-primary vs. .sm-card. */
+.sm-chat-bubble {
+  padding: 8px 11px;
+  border-radius: 2px;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sm-chat-bubble-user {
+  background: var(--ink);
+  color: var(--paper);
+}
+.sm-chat-bubble-ai {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--graph);
+  border-left: 2px solid var(--tape);
+}
+.sm-chat-bubble-error {
+  background: rgba(168,65,47,0.08);
+  color: var(--thread);
+  border: 1px solid rgba(168,65,47,0.3);
+}
+
 /* Einblend-Animationen für Modals, KI-Vorschläge und Ergebnis-Panels */
 @keyframes fade-in {
   from { opacity: 0; }

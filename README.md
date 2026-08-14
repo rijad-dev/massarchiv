@@ -23,10 +23,13 @@ Jede Marke misst anders: Bei der einen bin ich M, bei der nächsten L, und die G
 ## Features
 
 - **Garderobe** — Kleidungsstücke mit Fotos, Größentabellen (cm), Material, Links und Passform-Notizen; Suche, Kategorie-Filter, Sortierung
+- **Papierkorb** — aus der Garderobe gelöschte Teile bleiben 30 Tage wiederherstellbar (Löschen zeigt sofort ein „Rückgängig") und werden danach automatisch endgültig entfernt
 - **KI-Größenanalyse** — vergleicht ein neues Produkt mit deiner Garderobe und deinem Steckbrief und empfiehlt eine Größe mit Begründung, Referenzstücken und Konfidenz
 - **Foto-Import mit Vision-KI** — Produktfoto + abfotografierte Größentabelle hochladen; die KI erkennt Marke, Kategorie und liest die Tabelle zellgenau aus (zweistufige Extraktion, jede Zelle vor Übernahme editierbar, Halber-Umfang-Erkennung)
 - **Steckbrief** — Körpermaße manuell pflegen oder von der KI aus den Passform-Rückmeldungen deiner Garderobe schätzen lassen
 - **Verlauf** — alle Analysen mit „In Garderobe übernehmen" und „Erneut prüfen"
+- **Einführung** — beim allerersten Start fragt die App, ob du deine Körpermaße schon kennst (dann öffnet sie direkt den Steckbrief) und führt anschließend Schritt für Schritt durch jeden Bereich; jederzeit über die Einstellungen wiederholbar
+- **Browser frei wählbar** — App-Fenster und externe Links gehen im Browser deiner Wahl auf (Chrome, Edge, Chromium, Firefox, Brave, Vivaldi oder jeder andere per Pfad/Befehl); klappt das nicht, springt der Standardbrowser ein
 - **Backup** — Export/Import als eigenständige JSON-Datei (Fotos eingebettet, API-Key wird nie mit exportiert)
 - **4 KI-Provider** — Ollama (lokal, empfohlen), OpenAI, Anthropic Claude, Google Gemini
 
@@ -79,7 +82,7 @@ npm run build    # Produktions-Build nach dist/
 
 ### Windows-Komfort-Launcher (optional)
 
-`Massarchiv.vbs` doppelklicken (oder als Desktop-Verknüpfung anlegen): startet den Server unsichtbar im Hintergrund, wartet auf den Healthcheck und öffnet die App als rahmenloses Edge-App-Fenster. Auf macOS/Linux stattdessen einfach `npm start` + Browser.
+`Massarchiv.vbs` doppelklicken (oder als Desktop-Verknüpfung anlegen): startet den Server unsichtbar im Hintergrund, wartet auf den Healthcheck und öffnet die App als rahmenloses App-Fenster — standardmäßig in Edge, oder in dem Browser, der in den Einstellungen gewählt ist. Auf macOS/Linux stattdessen einfach `npm start` + Browser.
 
 ## Architektur
 
@@ -88,7 +91,7 @@ Browser (React 18 + Vite + Tailwind)
    │  /api/*
    ▼
 Express-Server (server.js, nur 127.0.0.1:4215)
-   ├── SQLite (db.js → wardrobe.db): Garderobe, Verlauf, Steckbrief
+   ├── SQLite (db.js → wardrobe.db): Garderobe, Verlauf, Steckbrief, Papierkorb
    ├── uploads/: Fotos (verwaiste Dateien wandern in den Papierkorb uploads-trash/)
    └── LLM-Proxy (llm-proxy.js): Ollama / OpenAI / Anthropic / Gemini
 ```

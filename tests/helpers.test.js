@@ -6,6 +6,9 @@ import {
   linkLabel,
   normalizeUrl,
   chartToPlain,
+  pickThumbnail,
+  articleKey,
+  groupHistory,
   CATEGORIES,
   DEFAULT_SIZES,
 } from '../src/utils/helpers.js';
@@ -108,5 +111,91 @@ describe('chartToPlain', () => {
       values: [['80'], ['84'], ['88']],
     };
     expect(Object.keys(chartToPlain(chart))).toEqual(['M']);
+  });
+
+  it('behält Bereichsangaben (von–bis) als String, reine Zahlen als Zahl', () => {
+    const chart = {
+      measurements: ['Brust', 'Länge'],
+      sizes: ['M'],
+      values: [['96-101', ' 70 ']],
+    };
+    expect(chartToPlain(chart)).toEqual({
+      M: { Brust: '96-101', 'Länge': 70 },
+    });
+  });
+});
+
+describe('pickThumbnail', () => {
+  it('bevorzugt ein als produkt markiertes Bild', () => {
+    const imgs = [
+      { id: 'a', group: 'galerie' },
+      { id: 'b', kind: 'produkt', group: 'analyse' },
+    ];
+    expect(pickThumbnail(imgs).id).toBe('b');
+  });
+
+  it('nimmt sonst das erste Nicht-Analyse-Bild', () => {
+    const imgs = [
+      { id: 'x', group: 'analyse' },
+      { id: 'y', group: 'galerie' },
+    ];
+    expect(pickThumbnail(imgs).id).toBe('y');
+  });
+
+  it('nimmt Altbestand ohne group (gilt als Galerie)', () => {
+    expect(pickThumbnail([{ id: 'o1' }, { id: 'o2' }]).id).toBe('o1');
+  });
+
+  it('fällt auf das erste Bild zurück, wenn alles Analyse ist', () => {
+    const imgs = [{ id: 'x', group: 'analyse' }, { id: 'z', group: 'analyse' }];
+    expect(pickThumbnail(imgs).id).toBe('x');
+  });
+
+  it('liefert null bei leerer/fehlender Liste', () => {
+    expect(pickThumbnail([])).toBe(null);
+    expect(pickThumbnail()).toBe(null);
+  });
+});
+
+describe('articleKey', () => {
+  it('ist groß-/kleinschreib- und leerraumunabhängig gleich', () => {
+    const a = articleKey({ brand: 'Gucci', name: 'Shorts', category: 'Shorts' });
+    const b = articleKey({ brand: '  gucci ', name: 'SHORTS', category: 'shorts' });
+    expect(a).toBe(b);
+  });
+
+  it('unterscheidet verschiedene Artikel', () => {
+    const a = articleKey({ brand: 'Gucci', name: 'Shorts', category: 'Shorts' });
+    const b = articleKey({ brand: 'Prada', name: 'Shorts', category: 'Shorts' });
+    expect(a).not.toBe(b);
+  });
+
+  it('verwechselt keine Feldgrenzen (Marke "Nike Air"/Name "" ≠ "Nike"/"Air")', () => {
+    const a = articleKey({ brand: 'Nike Air', name: '', category: 'Schuhe' });
+    const b = articleKey({ brand: 'Nike', name: 'Air', category: 'Schuhe' });
+    expect(a).not.toBe(b);
+  });
+});
+
+describe('groupHistory', () => {
+  it('bündelt gleiche Artikel über Lücken hinweg, neueste zuerst', () => {
+    // Eingabe wie der Verlauf: neueste zuerst.
+    const list = [
+      { id: 'g2', brand: 'Gucci', name: 'Shorts', category: 'Shorts', date: '2026-07-27' },
+      { id: 'x', brand: 'Prada', name: 'Tee', category: 'T-Shirt', date: '2026-07-26' },
+      { id: 'g1', brand: 'gucci', name: 'shorts', category: 'shorts', date: '2026-07-01' },
+    ];
+    const groups = groupHistory(list);
+    expect(groups).toHaveLength(2);
+    // Der Gucci-Stapel steht oben (letzte Aktivität) und bündelt beide Versuche.
+    expect(groups[0].entries.map(e => e.id)).toEqual(['g2', 'g1']);
+    expect(groups[0].brand).toBe('Gucci'); // Kopf = neuester Eintrag
+    // Prada bleibt ein eigener Stapel mit einem Versuch.
+    expect(groups[1].entries.map(e => e.id)).toEqual(['x']);
+  });
+
+  it('liefert [] bei leerer/fehlender Eingabe', () => {
+    expect(groupHistory([])).toEqual([]);
+    expect(groupHistory()).toEqual([]);
   });
 });

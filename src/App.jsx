@@ -1,16 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Ruler, Settings, Loader2, Shirt, Sparkles, Clock, User, AlertTriangle } from 'lucide-react';
+import { Ruler, Settings, Loader2, Shirt, Sparkles, Clock, User, AlertTriangle, Trash2 } from 'lucide-react';
 import WardrobeTab from './components/WardrobeTab';
 import AnalyzeTab from './components/AnalyzeTab';
 import HistoryTab from './components/HistoryTab';
+import TrashTab from './components/TrashTab';
 import GarmentForm from './components/GarmentForm';
 import GarmentDetail from './components/GarmentDetail';
 import SettingsModal from './components/SettingsModal';
 import ProfileModal, { EMPTY_PROFILE } from './components/ProfileModal';
+import MeasurementPrompt from './components/MeasurementPrompt';
+import Tutorial from './components/Tutorial';
+import ChatDock from './components/ChatDock';
 import Toast from './components/Toast';
-import { uid, emptyChart, downloadJSON, DEFAULT_OLLAMA_TEXT_MODEL, DEFAULT_OLLAMA_VISION_MODEL } from './utils/helpers';
+import { uid, emptyChart, downloadJSON, isTrashExpired, pickThumbnail, DEFAULT_OLLAMA_TEXT_MODEL, DEFAULT_OLLAMA_VISION_MODEL } from './utils/helpers';
 import { persistImages } from './utils/image';
 import { api } from './utils/api';
+import { openExternalUrl } from './utils/external';
+import { DEFAULT_APP_SETTINGS, normalizeAppSettings, loadRawAppSettings, saveAppSettingsPatch } from './utils/appSettings';
+import {
+  migrateOnboarding,
+  nextOnboardingStage,
+  answerMeasurementPrompt,
+  completeProfileStep,
+  completeTutorial,
+  restartTutorial,
+} from './utils/onboarding';
 
 const DEFAULT_SETTINGS = {
   provider: 'ollama',
@@ -25,6 +39,7 @@ const DEFAULT_SETTINGS = {
 export default function App() {
   const [tab, setTab] = useState('wardrobe');
   const [wardrobe, setWardrobe] = useState([]);
+  const [trash, setTrash] = useState([]);
   const [history, setHistory] = useState([]);
   const [initializing, setInitializing] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -39,14 +54,24 @@ export default function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [storageMode, setStorageMode] = useState('local'); // 'sqlite' or 'local'
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  // Browser-Wahl + Onboarding-Flags (server-seitig, siehe utils/appSettings.js)
+  const [appSettings, setAppSettings] = useState(DEFAULT_APP_SETTINGS);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
 
+  // Spiegeln Garderobe und Papierkorb in Refs, damit der „Rückgängig"-Button im
+  // Toast (der eine ältere Render-Closure festhält) beim Klick immer den
+  // AKTUELLEN Stand liest — sonst liefe ein Rückgängig ins Leere.
+  const wardrobeRef = useRef(wardrobe);
+  const trashRef = useRef(trash);
+  useEffect(() => { wardrobeRef.current = wardrobe; trashRef.current = trash; }, [wardrobe, trash]);
+
   // Sichtbare Statusmeldung (unten rechts) statt stillem console.error —
   // fehlgeschlagene Speichervorgänge dürfen nie wie Erfolge aussehen.
-  const showToast = (message, type = 'error') => {
+  // Optionale `action = { label, onAction }` zeigt einen Button (z. B. Rückgängig).
+  const showToast = (message, type = 'error', action = null) => {
     clearTimeout(toastTimerRef.current);
-    setToast({ message, type });
+    setToast({ message, type, action });
     toastTimerRef.current = setTimeout(() => setToast(null), 6000);
   };
 
@@ -66,19 +91,35 @@ export default function App() {
       }
 
       // 2. Detect storage backend (Express SQLite vs localStorage)
+      // Mitgeführt für die Onboarding-Migration weiter unten: eine Installation
+      // mit bereits erfassten Daten ist kein Erststart.
+      let mode = 'local';
+      let hasExistingData = false;
+
       try {
         const wData = await api.get('/api/wardrobe');
         setWardrobe(wData);
+        if (wData.length) hasExistingData = true;
 
         try {
-          setHistory(await api.get('/api/history'));
+          setTrash(await api.get('/api/trash'));
+        } catch { /* Papierkorb ist optional */ }
+
+        try {
+          const hData = await api.get('/api/history');
+          setHistory(hData);
+          if (hData.length) hasExistingData = true;
         } catch { /* Verlauf ist optional — Garderobe reicht für den SQLite-Modus */ }
 
         try {
           const pData = await api.get('/api/profile');
-          if (pData && Object.keys(pData).length) setProfile({ ...EMPTY_PROFILE, ...pData });
+          if (pData && Object.keys(pData).length) {
+            setProfile({ ...EMPTY_PROFILE, ...pData });
+            hasExistingData = true;
+          }
         } catch { /* Steckbrief ist optional */ }
 
+        mode = 'sqlite';
         setStorageMode('sqlite');
         console.log('Maßarchiv: SQLite-Speicher geladen.');
       } catch (e) {
@@ -88,17 +129,60 @@ export default function App() {
         // Load from localStorage
         try {
           const storedW = localStorage.getItem('wardrobe');
-          if (storedW) setWardrobe(JSON.parse(storedW));
+          if (storedW) {
+            const parsedW = JSON.parse(storedW);
+            setWardrobe(parsedW);
+            if (parsedW.length) hasExistingData = true;
+          }
+
+          // Papierkorb laden und dabei abgelaufene Einträge (>30 Tage) verwerfen.
+          const storedT = localStorage.getItem('wardrobe_trash');
+          if (storedT) {
+            const parsedTrash = JSON.parse(storedT);
+            const keptTrash = parsedTrash.filter(item => !isTrashExpired(item.deletedAt));
+            setTrash(keptTrash);
+            if (keptTrash.length !== parsedTrash.length) {
+              localStorage.setItem('wardrobe_trash', JSON.stringify(keptTrash));
+            }
+          }
 
           const storedH = localStorage.getItem('analyses');
-          if (storedH) setHistory(JSON.parse(storedH));
+          if (storedH) {
+            const parsedH = JSON.parse(storedH);
+            setHistory(parsedH);
+            if (parsedH.length) hasExistingData = true;
+          }
 
           const storedP = localStorage.getItem('profile');
-          if (storedP) setProfile({ ...EMPTY_PROFILE, ...JSON.parse(storedP) });
+          if (storedP) {
+            const parsedP = JSON.parse(storedP);
+            setProfile({ ...EMPTY_PROFILE, ...parsedP });
+            if (Object.keys(parsedP).length) hasExistingData = true;
+          }
         } catch (err) {
           console.error('Fehler beim Laden aus localStorage:', err);
         }
       }
+
+      // 3. App-Einstellungen (Browser-Wahl + Onboarding). Fehlen die Flags,
+      //    entscheidet die Migration: leere Installation → Onboarding startet,
+      //    vorhandene Daten → still als erledigt markieren.
+      try {
+        const raw = await loadRawAppSettings(mode);
+        const onboarding = migrateOnboarding(raw?.onboarding, { hasExistingData });
+        const merged = normalizeAppSettings({ ...raw, onboarding });
+        setAppSettings(merged);
+        if (!raw?.onboarding) {
+          // Migrierten Stand einmalig festschreiben, damit er über Neustarts hält.
+          await saveAppSettingsPatch(mode, { onboarding: merged.onboarding }, merged).catch(() => {});
+        }
+      } catch (err) {
+        console.error('App-Einstellungen konnten nicht geladen werden:', err);
+        // Ohne lesbare Flags kein ungefragtes Onboarding — sonst käme es bei
+        // jedem Fehlstart erneut.
+        setAppSettings(normalizeAppSettings({ onboarding: { measurementPromptDone: true, profileStepDone: true, tutorialDone: true } }));
+      }
+
       setInitializing(false);
     })();
   }, []);
@@ -146,21 +230,106 @@ export default function App() {
     }
   };
 
+  // Löschen aus der Garderobe = ab in den Papierkorb (30 Tage wiederherstellbar),
+  // statt sofort endgültig weg. Refs statt Closure-State, damit das „Rückgängig"
+  // im Toast auch nach weiteren Renders korrekt greift.
   const handleDeleteGarment = async (id) => {
-    const prevWardrobe = wardrobe;
-    const nextWardrobe = wardrobe.filter(g => g.id !== id);
+    const garment = wardrobeRef.current.find(g => g.id === id);
+    if (!garment) return;
+
+    const prevWardrobe = wardrobeRef.current;
+    const prevTrash = trashRef.current;
+    const trashItem = { ...garment, deletedAt: new Date().toISOString() };
+    const nextWardrobe = prevWardrobe.filter(g => g.id !== id);
+    const nextTrash = [trashItem, ...prevTrash];
+
     setWardrobe(nextWardrobe);
+    setTrash(nextTrash);
     if (detailId === id) setDetailId(null);
 
     if (storageMode === 'sqlite') {
       try {
-        await api.delete(`/api/wardrobe/${id}`);
+        await api.post(`/api/wardrobe/${id}/trash`);
       } catch (e) {
         setWardrobe(prevWardrobe);
+        setTrash(prevTrash);
         showToast(`Löschen fehlgeschlagen: ${e.message}`);
+        return;
       }
     } else {
       localStorage.setItem('wardrobe', JSON.stringify(nextWardrobe));
+      localStorage.setItem('wardrobe_trash', JSON.stringify(nextTrash));
+    }
+
+    showToast('In den Papierkorb verschoben.', 'success', {
+      label: 'Rückgängig',
+      onAction: () => handleRestoreGarment(id),
+    });
+  };
+
+  // Holt ein Teil aus dem Papierkorb zurück in die Garderobe.
+  const handleRestoreGarment = async (id) => {
+    const item = trashRef.current.find(t => t.id === id);
+    if (!item) return;
+    // deletedAt ist nur ein Papierkorb-Attribut — beim Zurücklegen entfernen.
+    const garment = { ...item };
+    delete garment.deletedAt;
+
+    const prevWardrobe = wardrobeRef.current;
+    const prevTrash = trashRef.current;
+    const nextTrash = prevTrash.filter(t => t.id !== id);
+    const nextWardrobe = prevWardrobe.some(g => g.id === id) ? prevWardrobe : [...prevWardrobe, garment];
+
+    setTrash(nextTrash);
+    setWardrobe(nextWardrobe);
+
+    if (storageMode === 'sqlite') {
+      try {
+        await api.post(`/api/trash/${id}/restore`);
+      } catch (e) {
+        setWardrobe(prevWardrobe);
+        setTrash(prevTrash);
+        showToast(`Wiederherstellen fehlgeschlagen: ${e.message}`);
+        return;
+      }
+    } else {
+      localStorage.setItem('wardrobe', JSON.stringify(nextWardrobe));
+      localStorage.setItem('wardrobe_trash', JSON.stringify(nextTrash));
+    }
+  };
+
+  // Entfernt ein Teil endgültig aus dem Papierkorb (nicht mehr wiederherstellbar).
+  const handlePurgeGarment = async (id) => {
+    const prevTrash = trashRef.current;
+    const nextTrash = prevTrash.filter(t => t.id !== id);
+    setTrash(nextTrash);
+
+    if (storageMode === 'sqlite') {
+      try {
+        await api.delete(`/api/trash/${id}`);
+      } catch (e) {
+        setTrash(prevTrash);
+        showToast(`Endgültiges Löschen fehlgeschlagen: ${e.message}`);
+      }
+    } else {
+      localStorage.setItem('wardrobe_trash', JSON.stringify(nextTrash));
+    }
+  };
+
+  // Leert den kompletten Papierkorb (endgültig).
+  const handleEmptyTrash = async () => {
+    const prevTrash = trashRef.current;
+    setTrash([]);
+
+    if (storageMode === 'sqlite') {
+      try {
+        await api.delete('/api/trash');
+      } catch (e) {
+        setTrash(prevTrash);
+        showToast(`Papierkorb leeren fehlgeschlagen: ${e.message}`);
+      }
+    } else {
+      localStorage.setItem('wardrobe_trash', JSON.stringify([]));
     }
   };
 
@@ -252,15 +421,68 @@ export default function App() {
     setTab('analyze');
   };
 
-  const handleSaveSettings = (newSettings) => {
+  // LLM-Einstellungen bleiben im Browser-Speicher; die Browser-Wahl wandert in
+  // die App-Einstellungen (der Launcher muss sie lesen können).
+  const handleSaveSettings = (newSettings, browser) => {
     setSettings(newSettings);
     localStorage.setItem('settings', JSON.stringify(newSettings));
+    if (browser) persistAppSettings({ browser });
     setShowSettings(false);
+  };
+
+  // --- App-Einstellungen & Onboarding ---------------------------------------
+
+  const persistAppSettings = async (patch) => {
+    const previous = appSettings;
+    const merged = normalizeAppSettings({ ...previous, ...patch });
+    setAppSettings(merged);
+    try {
+      await saveAppSettingsPatch(storageMode, patch, previous);
+    } catch (e) {
+      showToast(`Einstellung konnte nicht gespeichert werden: ${e.message}`);
+    }
+    return merged;
+  };
+
+  const onboardingStage = nextOnboardingStage(appSettings.onboarding);
+
+  // „Kennst du deine Maße schon?" — Ja öffnet den Steckbrief (danach das
+  // Tutorial), Nein führt direkt ins Tutorial. Die Antwort wird sofort
+  // festgeschrieben, damit ein Neuladen den Ablauf nicht wiederholt.
+  const handleMeasurementAnswer = (knowsMeasurements) => {
+    persistAppSettings({ onboarding: answerMeasurementPrompt(appSettings.onboarding, knowsMeasurements) });
+  };
+
+  // Steckbrief-Schritt des Onboardings abschließen (gespeichert oder geschlossen).
+  const finishOnboardingProfileStep = () => {
+    if (onboardingStage !== 'profile') return;
+    persistAppSettings({ onboarding: completeProfileStep(appSettings.onboarding) });
+  };
+
+  const handleTutorialFinish = () => {
+    persistAppSettings({ onboarding: completeTutorial(appSettings.onboarding) });
+  };
+
+  const handleRestartTutorial = () => {
+    setShowSettings(false);
+    persistAppSettings({ onboarding: restartTutorial(appSettings.onboarding) });
+  };
+
+  // Externe Links über den eingestellten Browser öffnen; scheitert das, springt
+  // der Standardbrowser ein und der Toast nennt den Grund.
+  const handleOpenExternal = async (url) => {
+    const result = await openExternalUrl(url, storageMode);
+    if (!result.ok) {
+      showToast(result.error || 'Link konnte nicht geöffnet werden.');
+    } else if (result.usedFallback) {
+      showToast(`${result.error || 'Der gewählte Browser ließ sich nicht starten'} — Link im Standardbrowser geöffnet.`);
+    }
   };
 
   const handleSaveProfile = async (newProfile) => {
     setProfile(newProfile);
     setShowProfile(false);
+    finishOnboardingProfileStep();
     if (storageMode === 'sqlite') {
       try {
         await api.post('/api/profile', newProfile);
@@ -352,14 +574,14 @@ export default function App() {
       if (storageMode === 'sqlite') {
         for (const g of parsed.wardrobe) {
           const images = await persistImages(g.images || [], storageMode);
-          const produkt = images.find(i => i.kind === 'produkt') || images[0] || null;
+          const produkt = pickThumbnail(images);
           const entity = { ...g, images, thumbnail: produkt ? produkt.url : null };
           wardrobeToImport.push(entity);
           await api.post('/api/wardrobe', entity);
         }
         for (const h of parsed.history) {
           const images = await persistImages(h.images || [], storageMode);
-          const produkt = images.find(i => i.kind === 'produkt') || images[0] || null;
+          const produkt = pickThumbnail(images);
           const entity = { ...h, images, thumbnail: produkt ? produkt.url : null };
           historyToImport.push(entity);
           await api.post('/api/history', entity);
@@ -384,12 +606,12 @@ export default function App() {
       } else {
         for (const g of parsed.wardrobe) {
           const images = await persistImages(g.images || [], storageMode);
-          const produkt = images.find(i => i.kind === 'produkt') || images[0] || null;
+          const produkt = pickThumbnail(images);
           wardrobeToImport.push({ ...g, images, thumbnail: produkt ? produkt.url : null });
         }
         for (const h of parsed.history) {
           const images = await persistImages(h.images || [], storageMode);
-          const produkt = images.find(i => i.kind === 'produkt') || images[0] || null;
+          const produkt = pickThumbnail(images);
           historyToImport.push({ ...h, images, thumbnail: produkt ? produkt.url : null });
         }
         localStorage.setItem('wardrobe', JSON.stringify(wardrobeToImport));
@@ -429,6 +651,15 @@ export default function App() {
     setTab(nextTab);
   };
 
+  // Was gerade offen ist — geht als Volltext-Kontext in den KI-Chat, damit
+  // Rückfragen zum aktuell Sichtbaren beantwortbar sind. history[0] ist die
+  // zuletzt gelaufene Analyse (handleAnalyzed stellt sie voran).
+  const chatFocus = detailId
+    ? { kind: 'garment', data: wardrobe.find(g => g.id === detailId) || null }
+    : (tab === 'analyze' || tab === 'history')
+      ? { kind: 'analysis', data: history[0] || null }
+      : { kind: 'wardrobe', data: null };
+
   if (initializing) {
     return (
       <div className="sm-root flex flex-col items-center justify-center min-h-screen gap-4">
@@ -466,7 +697,7 @@ export default function App() {
 
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b sm-border-graph pb-6 mb-6">
-          <div className="space-y-1">
+          <div className="space-y-1" data-tour="header-title">
             <div className="flex items-center gap-2 sm-text-tape sm-font-label uppercase tracking-wider text-xs font-semibold">
               <Ruler size={14} /> Persönliches Passform-Archiv
             </div>
@@ -481,6 +712,7 @@ export default function App() {
               onClick={() => setShowProfile(true)}
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border sm-border-graph bg-[#FBF9F3] hover:border-[#C9971F] rounded transition-all text-xs font-semibold sm-font-label uppercase tracking-wider"
               title="Steckbrief öffnen"
+              data-tour="profile-button"
               type="button"
             >
               <User size={14} className="sm-text-ink-60" /> <span className="hidden sm:inline">Steckbrief</span>
@@ -489,6 +721,7 @@ export default function App() {
               onClick={() => setShowSettings(true)}
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border sm-border-graph bg-[#FBF9F3] hover:border-[#C9971F] rounded transition-all text-xs font-semibold sm-font-label uppercase tracking-wider"
               title="Einstellungen öffnen"
+              data-tour="settings-button"
               type="button"
             >
               <Settings size={14} className="sm-text-ink-60" /> <span className="hidden sm:inline">Einstellungen</span>
@@ -501,6 +734,7 @@ export default function App() {
           <button
             onClick={() => switchTab('wardrobe')}
             className={`sm-tab flex items-center gap-1.5 whitespace-nowrap ${tab === 'wardrobe' ? 'sm-tab-active' : ''}`}
+            data-tour="tab-wardrobe"
             type="button"
           >
             <Shirt size={14} /> Garderobe ({wardrobe.length})
@@ -508,6 +742,7 @@ export default function App() {
           <button
             onClick={() => switchTab('analyze')}
             className={`sm-tab flex items-center gap-1.5 whitespace-nowrap ${tab === 'analyze' ? 'sm-tab-active' : ''}`}
+            data-tour="tab-analyze"
             type="button"
           >
             <Sparkles size={14} /> Neues Produkt prüfen
@@ -515,9 +750,18 @@ export default function App() {
           <button
             onClick={() => switchTab('history')}
             className={`sm-tab flex items-center gap-1.5 whitespace-nowrap ${tab === 'history' ? 'sm-tab-active' : ''}`}
+            data-tour="tab-history"
             type="button"
           >
             <Clock size={14} /> Verlauf ({history.length})
+          </button>
+          <button
+            onClick={() => switchTab('trash')}
+            className={`sm-tab flex items-center gap-1.5 whitespace-nowrap ${tab === 'trash' ? 'sm-tab-active' : ''}`}
+            data-tour="tab-trash"
+            type="button"
+          >
+            <Trash2 size={14} /> Papierkorb ({trash.length})
           </button>
         </div>
 
@@ -553,6 +797,16 @@ export default function App() {
             onClearAll={handleClearHistory}
             onTransfer={handleTransferToWardrobe}
             onRecheck={handleRecheck}
+            onOpenLink={handleOpenExternal}
+          />
+        )}
+
+        {tab === 'trash' && (
+          <TrashTab
+            trash={trash}
+            onRestore={handleRestoreGarment}
+            onPurge={handlePurgeGarment}
+            onEmptyTrash={handleEmptyTrash}
           />
         )}
       </div>
@@ -576,6 +830,7 @@ export default function App() {
           <GarmentDetail
             garment={detailGarment}
             storageMode={storageMode}
+            onOpenLink={handleOpenExternal}
             onClose={() => setDetailId(null)}
             onEdit={(g) => { setDetailId(null); setEditing(g); setShowForm(true); }}
             onDelete={handleDeleteGarment}
@@ -588,24 +843,48 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           settings={settings}
+          browser={appSettings.browser}
           storageMode={storageMode}
           onSave={handleSaveSettings}
           onCancel={() => setShowSettings(false)}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
+          onRestartTutorial={handleRestartTutorial}
           backupBusy={backupBusy}
         />
       )}
 
-      {/* Steckbrief Modal */}
-      {showProfile && (
+      {/* Steckbrief Modal — auch der Steckbrief-Schritt des Onboardings öffnet ihn */}
+      {(showProfile || onboardingStage === 'profile') && (
         <ProfileModal
           profile={profile}
           wardrobe={wardrobe}
           settings={settings}
           storageMode={storageMode}
           onSave={handleSaveProfile}
-          onCancel={() => setShowProfile(false)}
+          onCancel={() => { setShowProfile(false); finishOnboardingProfileStep(); }}
+        />
+      )}
+
+      {/* Erststart: Maß-Frage → (Ja) Steckbrief → Tutorial */}
+      {onboardingStage === 'measurement-prompt' && (
+        <MeasurementPrompt onAnswer={handleMeasurementAnswer} />
+      )}
+
+      {onboardingStage === 'tutorial' && (
+        <Tutorial onTabChange={setTab} onFinish={handleTutorialFinish} />
+      )}
+
+      {/* KI-Chat: dauerhaft erreichbar, aber nicht während des Erststart-Ablaufs
+          — onboardingStage deckt Maß-Frage, Steckbrief-Schritt und Tutorial ab. */}
+      {!onboardingStage && (
+        <ChatDock
+          wardrobe={wardrobe}
+          profile={profile}
+          settings={settings}
+          storageMode={storageMode}
+          focus={chatFocus}
+          onError={showToast}
         />
       )}
 

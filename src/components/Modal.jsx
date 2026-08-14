@@ -5,6 +5,20 @@ import React, { useEffect, useRef } from 'react';
 // ARIA-Attribute und hält den Tab-Fokus im Dialog.
 export default function Modal({ onClose, label, maxWidthClass = 'max-w-lg', className = '', style, children }) {
   const panelRef = useRef(null);
+  // Merkt sich, ob ein Maus-Druck direkt auf dem Backdrop begann. Nur dann ist ein
+  // anschließender Klick ein echter „Hintergrund-Klick zum Schließen". Ohne diese
+  // Prüfung schließt eine Textmarkierung, die im Panel startet und außerhalb endet,
+  // versehentlich den Dialog (der click feuert dann auf dem Overlay als Vorfahr).
+  const mouseDownOnBackdropRef = useRef(false);
+
+  // onClose kommt bei jedem Parent-Render als neue Funktion herein (z. B.
+  // handleCancel in GarmentForm). Hinge der Fokus-Effekt unten davon ab, liefe
+  // er bei JEDEM Tastendruck erneut und risse mit panel.focus() den Fokus aus
+  // dem gerade beschriebenen Eingabefeld — man könnte nur einen Buchstaben
+  // tippen. Deshalb: das aktuelle onClose in einer Ref halten; der Fokus-Effekt
+  // läuft nur einmal (Mount/Unmount).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -17,7 +31,7 @@ export default function Modal({ onClose, label, maxWidthClass = 'max-w-lg', clas
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab' || !panel) return;
@@ -41,13 +55,22 @@ export default function Modal({ onClose, label, maxWidthClass = 'max-w-lg', clas
       document.removeEventListener('keydown', onKeyDown);
       previouslyFocused?.focus?.();
     };
-  }, [onClose]);
+  }, []);
+
+  const handleBackdropMouseDown = (e) => {
+    mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+  };
+  const handleBackdropClick = (e) => {
+    // Nur schließen, wenn der Klick auf dem Backdrop endet UND dort begonnen hat.
+    if (e.target === e.currentTarget && mouseDownOnBackdropRef.current) onClose();
+  };
 
   return (
     <div
       className="fixed inset-0 flex items-center justify-center p-4 z-50 animate-fade-in"
       style={{ background: 'rgba(34,31,26,0.45)' }}
-      onClick={onClose}
+      onMouseDown={handleBackdropMouseDown}
+      onClick={handleBackdropClick}
     >
       <div
         ref={panelRef}

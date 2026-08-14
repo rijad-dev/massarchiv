@@ -23,7 +23,12 @@ timeout /t 1 /nobreak >nul
 goto waitloop
 
 :openwindow
-:: Rahmenloses App-Fenster ohne Adressleiste; InPrivate = taucht nicht im
-:: Browser-/Suchverlauf auf; localhost muss nie manuell eingegeben werden.
-start "" msedge --app="http://localhost:%PORT%" --inprivate --no-first-run
+:: Fenster im Browser aus den App-Einstellungen oeffnen (scripts/open-app.js
+:: liest die Wahl aus der SQLite-DB -- der Batch kann das nicht). Ohne
+:: Konfiguration bleibt es beim bisherigen Verhalten: rahmenloses Edge-App-
+:: Fenster mit eigenem, dauerhaftem Profil (%LOCALAPPDATA%\Massarchiv\EdgeProfile),
+:: damit die Einstellungen (localStorage: Anbieter, API-Key, Modell) ueber
+:: Neustarts erhalten bleiben. Schlaegt der gewaehlte Browser fehl, uebernimmt
+:: der Standardbrowser.
+node scripts/open-app.js
 exit

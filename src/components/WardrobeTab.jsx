@@ -43,7 +43,7 @@ export default function WardrobeTab({ wardrobe, onAdd, onEdit, onDelete, onOpenD
             Das ist die Vergleichsbasis für jede neue Größenempfehlung.
           </p>
         </div>
-        <button onClick={onAdd} className="sm-btn-primary mt-2" type="button">
+        <button onClick={onAdd} className="sm-btn-primary mt-2" data-tour="wardrobe-add" type="button">
           Erstes Teil hinzufügen
         </button>
       </div>
@@ -82,17 +82,18 @@ export default function WardrobeTab({ wardrobe, onAdd, onEdit, onDelete, onOpenD
             onChange={e => setSortMode(e.target.value)}
             className="sm-input text-xs py-1.5 w-auto"
             title="Sortierung"
+            data-tour="wardrobe-sort"
           >
             {Object.entries(SORT_OPTIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
-          <button onClick={onAdd} className="sm-btn-primary flex items-center gap-1.5" type="button">
+          <button onClick={onAdd} className="sm-btn-primary flex items-center gap-1.5" data-tour="wardrobe-add" type="button">
             <Plus size={14} /> Neues Teil
           </button>
         </div>
       </div>
 
       {/* Suchfeld */}
-      <div className="relative mb-4">
+      <div className="relative mb-4" data-tour="wardrobe-search">
         {!query && (
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 sm-text-ink-40 pointer-events-none" />
         )}
@@ -110,7 +111,7 @@ export default function WardrobeTab({ wardrobe, onAdd, onEdit, onDelete, onOpenD
       </div>
 
       {/* Filterleiste */}
-      <div className="flex items-center gap-1.5 flex-wrap mb-6 pb-4 border-b border-dashed sm-border-graph">
+      <div className="flex items-center gap-1.5 flex-wrap mb-6 pb-4 border-b border-dashed sm-border-graph" data-tour="wardrobe-filter">
         <button onClick={() => setFilter('Alle')} className={chipClass(filter === 'Alle', false)} type="button">
           Alle ({wardrobe.length})
         </button>
@@ -136,7 +137,7 @@ export default function WardrobeTab({ wardrobe, onAdd, onEdit, onDelete, onOpenD
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" data-tour="wardrobe-grid">
           {filtered.map(g => (
             <GarmentCard key={g.id} garment={g} onEdit={onEdit} onDelete={onDelete} onOpenDetail={onOpenDetail} />
           ))}

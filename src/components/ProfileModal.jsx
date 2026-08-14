@@ -3,36 +3,12 @@ import { X, User, Plus, Trash2, Sparkles, Loader2, AlertCircle, Check, Lightbulb
 import Modal from './Modal';
 import { uid, chartToPlain } from '../utils/helpers';
 import { callLLM } from '../utils/llm';
+import { EMPTY_PROFILE, PROFILE_FIELDS, profileToPromptLines } from '../utils/profile';
 
-export const EMPTY_PROFILE = {
-  groesse: '',
-  gewicht: '',
-  kfa: '',
-  brustumfang: '',
-  taillenumfang: '',
-  hueftumfang: '',
-  schulterbreite: '',
-  aermellaenge: '',
-  beininnenlaenge: '',
-  schuhgroesse: '',
-  passformPraeferenz: '',
-  notizen: '',
-  custom: []
-};
-
-// Deutsche Labels — auch für den Analyse-Prompt (siehe profileToPromptLines)
-export const PROFILE_FIELDS = [
-  { key: 'groesse', label: 'Körpergröße', unit: 'cm' },
-  { key: 'gewicht', label: 'Gewicht', unit: 'kg' },
-  { key: 'kfa', label: 'Körperfettanteil (KFA)', unit: '%' },
-  { key: 'brustumfang', label: 'Brustumfang', unit: 'cm' },
-  { key: 'taillenumfang', label: 'Taillenumfang', unit: 'cm' },
-  { key: 'hueftumfang', label: 'Hüftumfang', unit: 'cm' },
-  { key: 'schulterbreite', label: 'Schulterbreite', unit: 'cm' },
-  { key: 'aermellaenge', label: 'Ärmellänge', unit: 'cm' },
-  { key: 'beininnenlaenge', label: 'Beininnenlänge', unit: 'cm' },
-  { key: 'schuhgroesse', label: 'Schuhgröße (EU)', unit: '' },
-];
+// Datenform und Prompt-Aufbereitung leben in utils/profile.js (rein testbar, auch
+// vom Chat-Kontext genutzt). Re-Export, damit bestehende Importe aus dieser Datei
+// unverändert weiterlaufen.
+export { EMPTY_PROFILE, PROFILE_FIELDS, profileToPromptLines };
 
 const FIT_PREFS = ['', 'Eher slim', 'Regular', 'Eher oversized'];
 
@@ -104,25 +80,6 @@ function normalizeInference(raw) {
     confidence: ['hoch', 'mittel', 'niedrig'].includes(obj.confidence) ? obj.confidence : null,
     hinweise: typeof obj.hinweise === 'string' ? obj.hinweise.trim() : ''
   };
-}
-
-// Nicht-leere Profilwerte als Zeilen für den Analyse-Prompt
-export function profileToPromptLines(profile) {
-  if (!profile) return [];
-  const lines = [];
-  for (const f of PROFILE_FIELDS) {
-    const v = String(profile[f.key] ?? '').trim();
-    if (v) lines.push(`${f.label}: ${v}${f.unit ? ' ' + f.unit : ''}`);
-  }
-  if (profile.passformPraeferenz) lines.push(`Bevorzugte Passform: ${profile.passformPraeferenz}`);
-  for (const c of profile.custom || []) {
-    const label = String(c?.label ?? '').trim();
-    const value = String(c?.value ?? '').trim();
-    if (label && value) lines.push(`${label}: ${value}`);
-  }
-  const note = String(profile.notizen ?? '').trim();
-  if (note) lines.push(`Notizen: ${note}`);
-  return lines;
 }
 
 export default function ProfileModal({ profile, onSave, onCancel, wardrobe, settings, storageMode }) {

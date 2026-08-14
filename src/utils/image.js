@@ -71,7 +71,7 @@ export async function persistImages(images, storageMode) {
   for (const img of images) {
     // Bereits persistiert (Server-URL oder — im Browser-Modus — dataURL)
     if (img.url && (storageMode !== 'sqlite' || !img.url.startsWith('data:'))) {
-      out.push({ id: img.id, url: img.url, kind: img.kind || 'sonstiges' });
+      out.push({ id: img.id, url: img.url, kind: img.kind || 'sonstiges', group: img.group || 'galerie' });
       continue;
     }
 
@@ -83,9 +83,9 @@ export async function persistImages(images, storageMode) {
         data: img.base64 || dataUrl.split(',')[1],
         mimeType: img.mimeType || 'image/jpeg'
       });
-      out.push({ id: img.id, url, kind: img.kind || 'sonstiges' });
+      out.push({ id: img.id, url, kind: img.kind || 'sonstiges', group: img.group || 'galerie' });
     } else {
-      out.push({ id: img.id, url: dataUrl, kind: img.kind || 'sonstiges' });
+      out.push({ id: img.id, url: dataUrl, kind: img.kind || 'sonstiges', group: img.group || 'galerie' });
     }
   }
   return out;
