@@ -21,7 +21,8 @@ const CHROMIUM_MARKERS = ['chrome', 'msedge', 'edge', 'brave', 'vivaldi', 'opera
 const FIREFOX_MARKERS = ['firefox', 'librewolf', 'waterfox', 'floorp', 'zen'];
 
 function exeKey(exe) {
-  return path.basename(String(exe || '')).toLowerCase().replace(/\.(exe|app)$/, '');
+  // Beide Trenner, damit Windows-Pfade auch auf anderen Systemen richtig zerfallen.
+  return String(exe || '').split(/[\\/]/).pop().trim().toLowerCase().replace(/\.(exe|app)$/, '');
 }
 
 export function browserFamily(exe) {
@@ -29,6 +30,19 @@ export function browserFamily(exe) {
   if (FIREFOX_MARKERS.some(m => key.includes(m))) return 'firefox';
   if (CHROMIUM_MARKERS.some(m => key.includes(m))) return 'chromium';
   return 'unknown';
+}
+
+// Nur bekannte Browser dürfen gestartet werden. Ohne diese Liste könnte eine
+// manipulierte Einstellung ein beliebiges Programm (z. B. mshta.exe) starten.
+const KNOWN_BROWSERS = new Set([
+  'chrome', 'google chrome', 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser',
+  'msedge', 'microsoft edge', 'microsoft-edge', 'microsoft-edge-stable',
+  'brave', 'brave browser', 'brave-browser', 'vivaldi', 'opera', 'thorium',
+  'firefox', 'librewolf', 'waterfox', 'floorp', 'zen',
+]);
+
+export function isKnownBrowserExecutable(exe) {
+  return KNOWN_BROWSERS.has(exeKey(exe));
 }
 
 // Nur echte Web-URLs zulassen. Verhindert, dass über /api/open-external
@@ -93,13 +107,16 @@ export function resolveBrowserExecutable(browser, deps = {}) {
 
   if (setting.mode !== 'custom' || !raw) return { ok: true, system: true };
 
+  const notABrowser = { ok: false, reason: 'Nur bekannte Browser sind erlaubt (Chrome, Edge, Firefox, Brave, Vivaldi, Opera, Chromium).' };
   const looksLikePath = raw.includes('/') || raw.includes('\\');
   if (looksLikePath) {
-    if (existsSync(raw)) return { ok: true, exe: raw };
-    return { ok: false, reason: `Browser nicht gefunden: ${raw}` };
+    if (!existsSync(raw)) return { ok: false, reason: `Browser nicht gefunden: ${raw}` };
+    if (!isKnownBrowserExecutable(raw)) return notABrowser;
+    return { ok: true, exe: raw };
   }
 
   const found = lookupInPath(raw, { platform, existsSync, env });
+  if (found && !isKnownBrowserExecutable(found)) return notABrowser;
   if (found) return { ok: true, exe: found };
   return { ok: false, reason: `Browser „${raw}" wurde nicht im Suchpfad (PATH) gefunden` };
 }

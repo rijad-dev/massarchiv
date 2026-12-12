@@ -4,7 +4,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
-  { ignores: ['dist/', 'node_modules/', 'uploads/'] },
+  { ignores: ['dist/', 'node_modules/', 'uploads/', 'uploads-trash/', 'dev-data/', 'backups/', '.superpowers/', '.worktrees/'] },
   js.configs.recommended,
   {
     files: ['src/**/*.{js,jsx}', 'tests/**/*.js'],
@@ -23,11 +23,25 @@ export default [
     },
   },
   {
-    files: ['server.js', 'db.js', 'llm-proxy.js', 'browser-launcher.js', 'scripts/**/*.js', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'eslint.config.js'],
+    files: ['server.js', 'browser-launcher.js', 'server/**/*.js', 'scripts/**/*.js', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',
       globals: globals.node,
     },
+  },
+  {
+    // Reine Module für Browser und Node (Engine, Filter, Schema): nur Globals,
+    // die es in beiden Umgebungen gibt.
+    files: ['shared/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { URL: 'readonly' },
+    },
+  },
+  {
+    files: ['tests/server/**/*.js'],
+    languageOptions: { globals: { ...globals.node } },
   },
 ];

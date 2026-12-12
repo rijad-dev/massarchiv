@@ -12,6 +12,12 @@ uploads-trash/
 node_modules/
 dist/
 
+# Massarchiv v2: Sicherungen, Entwicklungsdaten und lokale Dateien mit echten Werten
+backups/
+dev-data/
+*.local.*
+.superpowers/
+
 # Sonstiges
 *.log
 .DS_Store

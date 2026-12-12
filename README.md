@@ -1,41 +1,42 @@
 # Maßarchiv
 
-**Dein persönliches Passform-Archiv — lokal, privat, mit KI-Unterstützung.**
+**Dein persönliches Passform-Archiv: Es lernt aus deiner Garderobe, welche Größe dir passt. Lokal und privat.**
 
-Maßarchiv beantwortet die Frage, die sich beim Online-Shopping ständig stellt: *„Welche Größe passt mir bei dieser Marke wirklich?"* Du erfasst die Kleidung, die du besitzt — mit Herstellermaßtabelle und deiner ehrlichen Passform-Rückmeldung („perfekt", „etwas eng", …). Bei einem neuen Produkt vergleicht eine KI dessen Größentabelle mit deiner Garderobe und deinen Körpermaßen und empfiehlt die passende Größe, mit Begründung und Konfidenz.
+Jede Marke misst anders, und Größentabellen widersprechen sich. Maßarchiv dreht die Frage um: Du erfasst Kleidung, die du schon besitzt, mit ihrer Größentabelle und damit, wie sie an Brust, Schultern, Bund oder Länge sitzt. Daraus rechnet die App für jede Kategorie dein **Komfortfenster**. Bei einem neuen Produkt prüft sie jede Größe gegen dieses Fenster und sagt, welche passt, an welcher Stelle es knapp wird und wie sicher sie sich ist.
 
-Alles läuft **lokal auf deinem Rechner**: SQLite-Datenbank, Fotos im lokalen Ordner, KI wahlweise komplett offline über [Ollama](https://ollama.com) — Körperdaten verlassen deinen PC nicht.
+Die Rechnung ist ein kleines, erklärbares Modell und läuft komplett **lokal**. KI ist optional und liest nur Screenshots von Produktseiten und Größentabellen aus.
 
-## Warum dieses Projekt
+> **Einordnung:** Maßarchiv ist eine Single-User-App für den lokalen Eigengebrauch. Der Server bindet bewusst nur an `127.0.0.1`, es gibt kein Login und keine Mandantenfähigkeit. Die App ist nicht für den Betrieb im Netzwerk oder Internet gedacht.
 
-Jede Marke misst anders: Bei der einen bin ich M, bei der nächsten L, und die Größentabellen widersprechen sich sowieso. Statt bei jeder Bestellung neu zu raten (und zurückzuschicken), erfasse ich einmal ehrlich, wie meine Kleidung mir passt — und lasse ab dann eine lokale KI neue Größentabellen gegen dieses Archiv vergleichen.
+![Garderobe mit Detail-Panel](docs/screenshots/garderobe.png)
 
-> **Einordnung:** Maßarchiv ist eine Single-User-App für den lokalen Eigengebrauch. Der Server bindet bewusst nur an `127.0.0.1`, es gibt kein Login und keine Mandantenfähigkeit — die App ist nicht für den Betrieb im Netzwerk oder Internet gedacht und hat daher auch nicht die Härtung einer öffentlich betriebenen Software.
+*Die Garderobe: Filter, Tabs mit Zählern und das Detail-Panel mit Rückmeldung pro Körperstelle (Demo-Daten).*
 
-![Garderobe-Übersicht](docs/screenshots/garderobe.png)
+![Neues Teil mit Urteil](docs/screenshots/analyse.png)
 
-*Die Garderobe: Kleidungsstücke mit Größentabelle, Passform-Feedback und Notizen (Demo-Daten).*
+*Neues Teil: Tabelle einfügen, das Urteil erscheint sofort, für jede Größe mit Regionen und Abstand zum Ideal (Demo-Daten).*
 
-![Größen-Analyse mit KI-Empfehlung](docs/screenshots/analyse.png)
+## So rechnet Maßarchiv
 
-*Die Analyse: Größentabelle eines neuen Produkts eingeben — die lokale KI (Ollama) empfiehlt eine Größe mit Begründung, Referenzen und Konfidenz.*
+- **Ein Ideal pro Kategorie und Körperstelle.** Jede Rückmeldung von „zu eng“ bis „zu weit“ ist ein Hinweis darauf, wo dein Ideal liegt. Die App schätzt es auf einem 0,25-cm-Raster (Bayes mit weichen Grenzen) und kennt damit auch die eigene Unsicherheit.
+- **Verwandte Kategorien helfen mit Versatz.** Ein Hoodie sitzt weiter als ein T-Shirt. Solange eine Kategorie wenig eigene Daten hat, leiht sie sich das Fenster der Nachbarkategorie mit Versatz und größerer Unsicherheit. Haben beide Seiten genug Daten, wird der Versatz gelernt.
+- **Tabellen werden geprüft.** Halber oder ganzer Umfang, Zoll, Innensohlen in mm und Körpermaß-Tabellen werden erkannt. Spalten, bei denen das unklar bleibt, fließen nicht ein und landen zur Prüfung im Tab „Offen“.
+- **Ehrliches Urteil.** Pro Größe gibt es Regionen-Chips („Brust passt, Länge etwas kurz“). Die Empfehlung wiegt „zu eng“ schwerer als „zu weit“. Die Sicherheit kommt nur aus deinen Daten; fehlt die Basis, sagt die App, was fehlt, statt eine Größe zu erfinden.
+- **Messbar.** `npm run backtest` prüft die Engine per Leave-one-out gegen eine Kopie deiner eigenen Datenbank und vergleicht sie mit der Engine aus Version 1.
 
-## Features
+## Funktionen
 
-- **Garderobe** — Kleidungsstücke mit Fotos, Größentabellen (cm), Material, Links und Passform-Notizen; Suche, Kategorie-Filter, Sortierung
-- **Papierkorb** — aus der Garderobe gelöschte Teile bleiben 30 Tage wiederherstellbar (Löschen zeigt sofort ein „Rückgängig") und werden danach automatisch endgültig entfernt
-- **KI-Größenanalyse** — vergleicht ein neues Produkt mit deiner Garderobe und deinem Steckbrief und empfiehlt eine Größe mit Begründung, Referenzstücken und Konfidenz
-- **Foto-Import mit Vision-KI** — Produktfoto + abfotografierte Größentabelle hochladen; die KI erkennt Marke, Kategorie und liest die Tabelle zellgenau aus (zweistufige Extraktion, jede Zelle vor Übernahme editierbar, Halber-Umfang-Erkennung)
-- **Steckbrief** — Körpermaße manuell pflegen oder von der KI aus den Passform-Rückmeldungen deiner Garderobe schätzen lassen
-- **Verlauf** — alle Analysen mit „In Garderobe übernehmen" und „Erneut prüfen"
-- **Einführung** — beim allerersten Start fragt die App, ob du deine Körpermaße schon kennst (dann öffnet sie direkt den Steckbrief) und führt anschließend Schritt für Schritt durch jeden Bereich; jederzeit über die Einstellungen wiederholbar
-- **Browser frei wählbar** — App-Fenster und externe Links gehen im Browser deiner Wahl auf (Chrome, Edge, Chromium, Firefox, Brave, Vivaldi oder jeder andere per Pfad/Befehl); klappt das nicht, springt der Standardbrowser ein
-- **Backup** — Export/Import als eigenständige JSON-Datei (Fotos eingebettet, API-Key wird nie mit exportiert)
-- **4 KI-Provider** — Ollama (lokal, empfohlen), OpenAI, Anthropic Claude, Google Gemini
+- **Garderobe:** Kartenraster mit Filtern für Kategorie, Passform, Marke und Größe, Suche über alle Felder (Umlaute und Groß- und Kleinschreibung egal), Tabs Passt, Eng, Weit und Offen. Das Detail-Panel speichert selbst, mit „Rückgängig“.
+- **Neues Teil in einem Ablauf:** Screenshots ablegen oder irgendwo mit Strg+V einfügen, die Felder füllen sich, das Urteil steht unter der Tabelle. Danach „Merken“ für den Verlauf oder „Gekauft“ direkt in die Garderobe.
+- **Tabelle als Text:** Größentabellen aus Shops als Text (Tab, Semikolon oder Komma getrennt) einfügen, ganz ohne KI.
+- **Offen:** Teile ohne bestätigte Rückmeldung, mit unklarer Tabelle oder mit einer Größe, die nicht in der Tabelle steht. Notizen wie „Brust etwas weit“ werden regelbasiert in Vorschläge übersetzt, du bestätigst nur noch.
+- **Verlauf:** alle geprüften Produkte. Das Urteil rechnet sich mit jeder neuen Rückmeldung neu.
+- **Steckbrief:** optionale Maßband-Werte für Shops mit Körpermaß-Tabellen, Längen-Vorliebe und die gelernten Fenster.
+- **Papierkorb** (30 Tage), **Backup** als JSON-Datei (Fotos eingebettet, API-Keys nie), **Browser** frei wählbar.
 
 ## Schnellstart
 
-Voraussetzungen: [Node.js](https://nodejs.org) ≥ 18 (getestet mit Node 20).
+Voraussetzung: [Node.js](https://nodejs.org) ab 22.19.
 
 ```bash
 git clone https://github.com/rijad-dev/massarchiv.git
@@ -44,67 +45,65 @@ npm install
 npm start
 ```
 
-`npm start` baut das Frontend beim ersten Mal automatisch und startet den Server. Danach die App im Browser öffnen: **http://localhost:4215**
+`npm start` baut das Frontend beim ersten Mal und startet den Server. Dann **http://localhost:4215** öffnen. Datenbank (`wardrobe.db`) und Foto-Ordner (`uploads/`) legt der erste Start an. Daten aus Version 1 übernimmt die App beim ersten Start automatisch; vorher sichert sie die Datenbank nach `backups/`.
 
-Die SQLite-Datenbank (`wardrobe.db`) und der Foto-Ordner (`uploads/`) werden beim ersten Start automatisch angelegt.
+### KI einrichten (optional)
 
-### KI einrichten (optional, für Analyse & Foto-Import)
+Ohne KI funktioniert alles: Tabellen tippst du ein oder fügst sie als Text ein. Mit KI liest die App Screenshots aus (Marke, Name, Kategorie, Material, Größentabelle). In den Einstellungen wählst du den Anbieter: Ollama (lokal), Anthropic, OpenAI oder Google Gemini. API-Keys speichert nur der lokale Server, der Browser bekommt sie maskiert zurück. „Verbindung testen“ prüft die Einstellung.
 
-Die App funktioniert ohne KI als reines Maß-Archiv. Für Größenempfehlungen und Foto-Auswertung brauchst du **eine** der beiden Optionen:
-
-**Option A — Ollama (lokal & kostenlos, empfohlen):**
-
-```bash
-# Ollama installieren: https://ollama.com/download
-ollama pull qwen2.5vl:7b   # Vision-Modell (~6 GB) — kann Text UND Bilder
-```
-
-In den App-Einstellungen ist Ollama mit `qwen2.5vl:7b` bereits vorausgewählt.
-
-**Option B — Cloud-API:** In den Einstellungen (Zahnrad oben rechts) Provider wählen und API-Key eintragen. Der Key wird **nur lokal im Browser (localStorage)** gespeichert und pro Anfrage über den lokalen Server an den Provider durchgereicht — es gibt keine `.env`-Datei und keinen Server-seitigen Key-Speicher.
+Für Ollama: `ollama pull qwen2.5vl:7b`. Cloud-Anbieter lesen Tabellen deutlich zuverlässiger.
 
 ## Entwicklung
 
-Der Dev-Modus braucht **zwei** Prozesse (Vite mit Hot-Reload + API-Server):
-
 ```bash
-npm run server   # Terminal 1: Express-API auf Port 4215
-npm run dev      # Terminal 2: Vite-Dev-Server auf Port 5173 (proxyt /api → 4215)
+npm run server   # API auf Port 4215
+npm run dev      # Vite auf Port 5173, leitet /api und /uploads an den Server weiter
 ```
 
-Dann http://localhost:5173 öffnen.
+Mit getrennten Testdaten auf eigenem Port (Git Bash):
 
 ```bash
-npm run lint     # ESLint (inkl. react-hooks)
-npm test         # Vitest-Unit-Tests (pure Logik: Chart-Konvertierung, JSON-Parsing, …)
-npm run build    # Produktions-Build nach dist/
+MASSARCHIV_DATA_DIR=dev-data MASSARCHIV_PORT=4316 npm run server
+MASSARCHIV_PORT=4316 npm run dev
 ```
 
-### Windows-Komfort-Launcher (optional)
+```bash
+npm run lint
+npm test                                  # Engine, Daten, Filter, Server
+npm run build
+npm run backtest -- --db dev-data/wardrobe.db --details
+```
 
-`Massarchiv.vbs` doppelklicken (oder als Desktop-Verknüpfung anlegen): startet den Server unsichtbar im Hintergrund, wartet auf den Healthcheck und öffnet die App als rahmenloses App-Fenster — standardmäßig in Edge, oder in dem Browser, der in den Einstellungen gewählt ist. Auf macOS/Linux stattdessen einfach `npm start` + Browser.
+**Windows-Launcher (optional):** `Massarchiv.vbs` startet den Server unsichtbar, wartet auf den Healthcheck und öffnet die App als App-Fenster im gewählten Browser.
 
 ## Architektur
 
 ```
-Browser (React 18 + Vite + Tailwind)
+Browser (React 18, Vite, Tailwind, Motion, Lenis)
    │  /api/*
    ▼
-Express-Server (server.js, nur 127.0.0.1:4215)
-   ├── SQLite (db.js → wardrobe.db): Garderobe, Verlauf, Steckbrief, Papierkorb
-   ├── uploads/: Fotos (verwaiste Dateien wandern in den Papierkorb uploads-trash/)
-   └── LLM-Proxy (llm-proxy.js): Ollama / OpenAI / Anthropic / Gemini
+Express (server/, nur 127.0.0.1:4215)
+   ├── SQLite: WAL mit Checkpoints, tägliche Backups per VACUUM INTO
+   ├── uploads/: Fotos, verwaiste wandern nach uploads-trash/
+   └── llm/: Auslesen und Chat über Ollama, Anthropic, OpenAI, Gemini
+shared/: Passform-Engine, Schema, Migration, Filter (läuft in Browser und Node)
 ```
 
-- **Local-first:** Der Server bindet ausschließlich an `127.0.0.1` — nichts ist aus dem Netzwerk erreichbar.
-- **Offline-fähig:** Fonts sind self-hosted gebündelt (kein CDN); mit Ollama funktioniert auch die KI offline.
-- **Fallback-Modus:** Läuft der Server nicht (z. B. reiner `npm run dev`), weicht die App automatisch auf Browser-localStorage aus.
-- **Datenformat:** Entitäten liegen als JSON-Blobs in SQLite (`id` + `data`) — bewusst schemalos für ein Single-User-Archiv; Backups tragen eine `version` für spätere Migrationen.
+- **Local-first:** Der Server bindet nur an `127.0.0.1`, prüft Host- und Origin-Header (Schutz vor DNS-Rebinding und CSRF) und startet nur bekannte Browser-Programme.
+- **Daten:** JSON-Blobs in SQLite, an der Grenze validiert (`shared/schema.js`), mit Schemaversion für Migrationen. Defekte Zeilen werden übersprungen und gemeldet.
+- **Offline-fähig:** Schriften liegen im Projekt (Questrial und Geist Mono, beide SIL Open Font License); mit Ollama läuft auch die KI offline.
 
 ## Datenschutz
 
-Körpermaße und Fotos sind sensible Daten. Deshalb: keine Cloud-Speicherung, keine Telemetrie, Server nur auf localhost, Fotos und Datenbank bleiben im Projektordner (und sind gitignored). Einzige Ausnahme: Nutzt du einen Cloud-KI-Provider, gehen die für die Analyse nötigen Daten (Maßtabellen, Körpermaße, hochgeladene Produktfotos) an dessen API — mit Ollama bleibt auch das lokal.
+Körpermaße und Fotos sind sensible Daten. Deshalb: keine Cloud-Speicherung, keine Telemetrie, Server nur auf localhost. Datenbank, Fotos und Backups bleiben im Projektordner und sind gitignored. Die Passform-Rechnung läuft vollständig lokal.
+
+Nur wenn du einen Cloud-Anbieter einrichtest, verlassen Daten den Rechner:
+
+- **Auslesen:** nur die Screenshots, die du einfügst.
+- **Chat:** deine Fragen, die gelernten Komfortfenster und, falls ein Teil ausgewählt ist, dessen Name, Größe und Rückmeldung.
+
+Mit Ollama bleibt auch das lokal.
 
 ## Lizenz
 
-[MIT](LICENSE)
+[MIT](LICENSE). Die Schrift Questrial steht unter der SIL Open Font License 1.1 (`src/assets/fonts/questrial/OFL.txt`).

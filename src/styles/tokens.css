@@ -1,0 +1,32 @@
+/* Design-Tokens. Basis wie GoldFront (helles Grau, Weiß, fast Schwarz,
+   Haarlinien), Akzent Pantone Blue 072 C. Signalfarben mit AA-Kontrast. */
+:root {
+  --canvas: #f3f3f3;
+  --surface: #ffffff;
+  --tile: #ececec;
+  --ink: #0b0b0b;
+  --ink-2: rgba(11, 11, 11, 0.62);
+  --ink-3: rgba(11, 11, 11, 0.42);
+  --line: #e4e4e4;
+  --line-strong: rgba(11, 11, 11, 0.28);
+
+  --accent: #10079f;
+  --accent-hover: #0c0578;
+  --accent-tint: rgba(16, 7, 159, 0.08);
+  --accent-tint-2: rgba(16, 7, 159, 0.16);
+
+  --tight: #c8102e;
+  --tight-tint: rgba(200, 16, 46, 0.12);
+  --loose: #8a5a00;
+  --loose-fill: #ffb81c;
+  --loose-tint: rgba(255, 184, 28, 0.22);
+
+  --font-sans: 'Questrial', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --r-pill: 8px;
+  --r-card: 12px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --header-h: 64px;
+  --skew: 0deg;
+}

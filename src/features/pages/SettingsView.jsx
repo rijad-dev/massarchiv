@@ -1,0 +1,171 @@
+// Einstellungen: KI-Anbieter zum Auslesen (umschaltbar), Browser, Sicherung.
+// Der API-Key wird nur gesendet, nie wieder angezeigt.
+
+import React, { useState } from 'react';
+import { useArchive } from '../../app/archive.jsx';
+import { useToast } from '../../app/toast.jsx';
+import { DisplayTitle, BracketLabel } from '../../ui/parts.jsx';
+import { api } from '../../lib/api.js';
+import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
+import { ENGINE_VERSION } from '../../../shared/fit/config.js';
+
+const PROVIDERS = [
+  ['anthropic', 'Liest Tabellen zuverlässig, Ergebnis in Sekunden. Braucht einen API-Key.'],
+  ['openai', 'Gleiches Prinzip mit einem OpenAI-Modell.'],
+  ['gemini', 'Gleiches Prinzip mit Google Gemini.'],
+  ['ollama', 'Kostenlos und offline. Kleine Modelle lesen Tabellen öfter falsch.'],
+];
+
+function Section({ index, title, text, children }) {
+  return (
+    <section className="grid gap-6 border-t border-line py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div>
+        <div className="t-label text-ink-3">[{index}]</div>
+        <h2 className="t-h2 mt-2">{title}</h2>
+        {text && <p className="mt-2 max-w-[48ch] text-[15px] text-ink-2">{text}</p>}
+      </div>
+      <div>{children}</div>
+    </section>
+  );
+}
+
+export default function SettingsView() {
+  const { settings, saveSettings, reload } = useArchive();
+  const toast = useToast();
+  const llm = settings?.llm ?? {};
+  const [form, setForm] = useState({ provider: llm.provider ?? '', model: llm.model ?? '', visionModel: llm.visionModel ?? '', ollamaUrl: llm.ollamaUrl ?? '', apiKey: '' });
+  const [test, setTest] = useState(null);
+  const [models, setModels] = useState([]);
+  // null = nicht angefasst: dann zeigt das Feld den gespeicherten Pfad.
+  const [browserDraft, setBrowserPath] = useState(null);
+  const browserPath = browserDraft ?? settings?.browser?.path ?? '';
+  const [importMsg, setImportMsg] = useState('');
+
+  const saveLlm = async (extra = {}) => {
+    const patch = { provider: form.provider, model: form.model.trim(), visionModel: form.visionModel.trim(), ollamaUrl: form.ollamaUrl.trim(), ...extra };
+    if (form.apiKey.trim()) patch.apiKey = form.apiKey.trim();
+    try {
+      await saveSettings({ llm: patch });
+      setForm((f) => ({ ...f, apiKey: '' }));
+      toast.show('KI-Einstellung gespeichert');
+    } catch (e) {
+      toast.show(e.message, { tone: 'error' });
+    }
+  };
+
+  const runTest = async () => {
+    setTest({ state: 'läuft' });
+    try {
+      const r = await api.post('/api/llm/test', {}, { timeout: 120_000 });
+      setTest({ state: 'ok', text: `Verbindung steht (${r.text}).` });
+    } catch (e) {
+      setTest({ state: 'fehler', text: e.message });
+    }
+  };
+
+  const loadModels = async () => {
+    try {
+      setModels((await api.get('/api/llm/ollama-models')).models ?? []);
+    } catch (e) {
+      toast.show(e.message, { tone: 'error' });
+    }
+  };
+
+  const saveBrowser = async (mode) => {
+    try {
+      await saveSettings({ browser: { mode, path: mode === 'custom' ? browserPath.trim() : '' } });
+      setBrowserPath(null);
+      toast.show('Browser gespeichert');
+    } catch (e) {
+      toast.show(e.message, { tone: 'error' });
+    }
+  };
+
+  const importFile = async (file) => {
+    try {
+      const data = JSON.parse(await file.text());
+      const r = await api.post('/api/import', data, { timeout: 120_000 });
+      setImportMsg(`Importiert: ${r.counts.wardrobe} Teile, ${r.counts.history} Analysen. Vorher wurde gesichert.`);
+      reload();
+    } catch (e) {
+      setImportMsg(e.errors?.length ? `${e.message} ${e.errors.slice(0, 3).join(' ')}` : e.message);
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[calc(var(--header-h)+24px)]">
+      <div className="mb-5 grid grid-cols-2 items-end border-b border-line pb-3">
+        <BracketLabel index="E">Einstellungen</BracketLabel>
+        <div className="t-label text-right text-ink-2">Engine {ENGINE_VERSION}</div>
+      </div>
+      <DisplayTitle lines={['Einstellungen']} />
+      <div className="mt-10">
+        <Section index="01" title="Screenshots auslesen" text="Die Größenrechnung läuft immer lokal. Zum Auslesen gehen nur die eingefügten Screenshots an den gewählten Anbieter, keine Garderobe und keine Körperdaten.">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {PROVIDERS.map(([id, text]) => (
+              <button key={id} type="button" onClick={() => setForm((f) => ({ ...f, provider: id }))} className={`rounded-card border p-4 text-left transition-colors ${form.provider === id ? 'border-accent bg-accent-tint' : 'border-line bg-surface hover:border-line-strong'}`}>
+                <div className="text-[16px]">{PROVIDER_NAMES[id]}</div>
+                <div className="mt-1 text-[13px] text-ink-2">{text}</div>
+              </button>
+            ))}
+          </div>
+          {form.provider && (
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className="field">
+                <span className="t-label text-ink-2">Modell</span>
+                <input className="input t-mono" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={DEFAULT_MODELS[form.provider]} list="ollama-models" />
+              </label>
+              {form.provider === 'ollama' ? (
+                <>
+                  <label className="field">
+                    <span className="t-label text-ink-2">Vision-Modell</span>
+                    <input className="input t-mono" value={form.visionModel} onChange={(e) => setForm({ ...form, visionModel: e.target.value })} placeholder={DEFAULT_MODELS.ollamaVision} list="ollama-models" />
+                  </label>
+                  <label className="field">
+                    <span className="t-label text-ink-2">Ollama-Adresse</span>
+                    <input className="input t-mono" value={form.ollamaUrl} onChange={(e) => setForm({ ...form, ollamaUrl: e.target.value })} placeholder="http://localhost:11434" />
+                  </label>
+                  <div className="flex items-end"><button type="button" className="btn" onClick={loadModels}>Installierte Modelle laden</button></div>
+                  <datalist id="ollama-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
+                </>
+              ) : (
+                <label className="field">
+                  <span className="t-label text-ink-2">API-Key {llm.apiKeySet && llm.provider === form.provider ? <span className="text-accent">gespeichert</span> : null}</span>
+                  <input className="input t-mono" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={llm.apiKeySet ? 'Neuen Key eingeben zum Ersetzen' : 'Key einfügen'} />
+                </label>
+              )}
+            </div>
+          )}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <button type="button" className="btn btn-accent btn-dot" disabled={!form.provider} onClick={() => saveLlm()}>Speichern</button>
+            <button type="button" className="btn" disabled={!llm.provider} onClick={runTest}>Verbindung testen</button>
+            {llm.apiKeySet && <button type="button" className="btn btn-ghost text-tight" onClick={() => saveLlm({ apiKey: '' })}>Key entfernen</button>}
+            {test && <span className={`text-[14px] ${test.state === 'fehler' ? 'text-tight' : 'text-ink-2'}`}>{test.state === 'läuft' ? 'Teste …' : test.text}</span>}
+          </div>
+        </Section>
+
+        <Section index="02" title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser.">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={`btn ${settings?.browser?.mode !== 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('default')}>Systemstandard</button>
+            <button type="button" className={`btn ${settings?.browser?.mode === 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('custom')} disabled={!browserPath.trim()}>Eigener Browser</button>
+          </div>
+          <label className="field mt-4">
+            <span className="t-label text-ink-2">Pfad oder Befehl</span>
+            <input className="input t-mono" value={browserPath} onChange={(e) => setBrowserPath(e.target.value)} placeholder="z. B. firefox oder C:\Programme\…\msedge.exe" />
+          </label>
+        </Section>
+
+        <Section index="03" title="Sicherung" text="Export als JSON (ohne API-Key). Beim Import wird vorher automatisch gesichert; bei einem Fehler ändert sich nichts.">
+          <div className="flex flex-wrap gap-2">
+            <a className="btn" href="/api/export" download>Sicherung herunterladen</a>
+            <label className="btn cursor-pointer">
+              Sicherung einspielen
+              <input type="file" accept="application/json" className="sr-only" onChange={(e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; }} />
+            </label>
+          </div>
+          {importMsg && <p className="mt-3 text-[14px] text-ink-2">{importMsg}</p>}
+        </Section>
+      </div>
+    </main>
+  );
+}

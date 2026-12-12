@@ -3,19 +3,22 @@
 // Einstellung nicht selbst lesen, sie liegt in der SQLite-DB (Tabelle
 // app_settings). Ohne Konfiguration bleibt es beim bisherigen Verhalten:
 // Edge-App-Fenster mit eigenem Profil, sonst Standardbrowser.
-import { getAppSettings, closeDb } from '../db.js';
+import { loadConfig } from '../server/config.js';
+import { openStore } from '../server/db.js';
 import { openUrl } from '../browser-launcher.js';
 
-const port = process.env.PORT || 4215;
-const url = `http://localhost:${port}`;
+const config = loadConfig();
+const url = `http://localhost:${config.port}`;
 
 let browser;
+let store;
 try {
-  browser = (await getAppSettings()).browser;
+  store = await openStore(config.dbPath);
+  browser = (await store.getAppSettings()).browser;
 } catch (error) {
   console.error('App-Einstellungen konnten nicht gelesen werden:', error.message);
 } finally {
-  await closeDb().catch(() => {});
+  await store?.close().catch(() => {});
 }
 
 const result = openUrl({ url, browser, appWindow: true });
