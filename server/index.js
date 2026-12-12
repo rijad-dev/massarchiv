@@ -8,6 +8,14 @@ import { createApp } from './app.js';
 import { migrateIfNeeded } from './migrate.js';
 import { createBackups } from './backup.js';
 import { llmRouter } from './routes/llm.js';
+import { sellersRouter } from './routes/sellers.js';
+import { createYupooClient } from './yupoo/client.js';
+import { createWebApp } from './web/app.js';
+import { createImporter } from './wishlist/importer.js';
+import { wishlistRouter } from './routes/wishlist.js';
+import { createDropWatcher } from './drops/watcher.js';
+import { dropsRouter } from './routes/drops.js';
+import express from 'express';
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 const CHECKPOINT_EVERY = 60 * 1000;
@@ -22,7 +30,26 @@ await store.checkpoint().catch((e) => console.error('Checkpoint beim Start fehlg
 await migrateIfNeeded({ store, config });
 
 let port = config.port;
-const app = createApp({ config, store, getPort: () => port, extraRouters: [llmRouter({ store })] });
+let webPort = config.webPort;
+const yupoo = createYupooClient();
+const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir });
+const watcher = createDropWatcher({ store, yupoo });
+
+// Herkünfte, die die Leinwand einbetten dürfen: die App selbst und der Vite-Dev-Server.
+const appOrigins = () => [
+  ...['localhost', '127.0.0.1', '[::1]'].map((h) => `http://${h}:${port}`),
+  ...[5173, 5174].flatMap((p) => [`http://localhost:${p}`, `http://127.0.0.1:${p}`]),
+];
+const webInfo = express.Router();
+webInfo.get('/web-origin', (req, res) => res.json({ origin: `http://127.0.0.1:${webPort}` }));
+
+const app = createApp({ config, store, getPort: () => port, extraRouters: [
+  llmRouter({ store }),
+  sellersRouter({ store, onFavorite: (seller) => watcher.onFavorite(seller) }),
+  dropsRouter({ store, watcher }),
+  wishlistRouter({ importer }),
+  webInfo,
+] });
 const { dailyBackup } = createBackups({ store, dir: config.backupsDir });
 
 async function housekeeping() {
@@ -53,21 +80,45 @@ setInterval(async () => {
 }, CHECKPOINT_EVERY).unref();
 setInterval(housekeeping, SIX_HOURS).unref();
 
+// Leinwand-Server: eigener Port, nur Loopback. Ist der Port belegt, nimmt er
+// einen freien; die App fragt die Adresse über /api/web-origin ab.
+const webApp = createWebApp({ client: yupoo, getWebPort: () => webPort, getAppOrigins: appOrigins });
+function listenWeb(p) {
+  const s = webApp.listen(p, '127.0.0.1', () => { webPort = s.address().port; });
+  s.on('error', (error) => {
+    if (error.code === 'EADDRINUSE' && p !== 0) {
+      console.warn(` Port ${p} für die Seller-Ansicht ist belegt, nehme einen freien.`);
+      webServer = listenWeb(0);
+    } else {
+      console.error('Seller-Ansicht konnte nicht starten:', error.message);
+    }
+  });
+  return s;
+}
+let webServer = listenWeb(config.webPort);
+
 // Nur an Loopback binden: private Körperdaten, reine Lokal-App.
 const server = app.listen(config.port, '127.0.0.1', () => {
   port = server.address().port;
   console.log('==================================================');
   console.log(` Maßarchiv läuft auf http://localhost:${port}`);
   console.log(` Daten: ${config.dataDir}`);
+  console.log(` Seller-Ansicht: http://127.0.0.1:${webPort}`);
   console.log('==================================================');
   if (!fs.existsSync(`${config.distDir}/index.html`)) console.warn(' Hinweis: dist/index.html fehlt, bitte "npm run build" ausführen.');
   housekeeping();
+  // Auslesen, das ein Neustart unterbrochen hat, dort fortsetzen, wo es stand.
+  importer.resumeAll().catch((e) => console.error('Fortsetzen des Auslesens fehlgeschlagen:', e.message));
+  // Drops der Favoriten: alle 20 Minuten, die erste Prüfung kurz nach dem Start.
+  watcher.start();
+  setTimeout(() => watcher.checkStale().catch(() => {}), 15_000).unref();
 });
 
 let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
+  webServer.close();
   server.close(async () => {
     await store.checkpoint().catch(() => {});
     await store.close().catch(() => {});

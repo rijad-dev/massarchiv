@@ -3,10 +3,14 @@
 
 import { CATEGORIES } from './categories.js';
 import { regionsFor } from './fit/feedback.js';
+import { WISH_STATUS, DISMISS_REASONS, IMPORT_STATES } from './wishlist.js';
+import { parseYupooUrl } from './yupoo.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const UPLOAD_URL = /^\/uploads\/[A-Za-z0-9_.-]+$/;
+const YUPOO_PHOTO = /^https:\/\/photo\.yupoo\.com\/[A-Za-z0-9_.~%/-]+$/;
+const ALBUM_ID = /^\d{1,20}$/;
 const PROVIDERS = ['ollama', 'anthropic', 'openai', 'gemini'];
 const LENGTH_PREFS = ['kuerzer', 'egal', 'laenger'];
 
@@ -109,20 +113,86 @@ export function validateGarment(g) {
   return { ok: errors.length === 0, errors };
 }
 
+function checkDismissed(d, errors) {
+  if (d === undefined || d === null) return;
+  if (!isObj(d) || !Array.isArray(d.reasons) || d.reasons.length > 5 || d.reasons.some((r) => !(r in DISMISS_REASONS))) {
+    errors.push('Die Gründe fürs Aussortieren sind ungültig.');
+    return;
+  }
+  if (d.at != null && !ISO.test(String(d.at))) errors.push('Aussortiert-Datum ist kein Datum.');
+  optStr(d, 'note', 500, errors, 'Aussortiert-Notiz');
+}
+
+function checkSource(s, errors) {
+  if (s === undefined || s === null) return;
+  if (!isObj(s) || s.kind !== 'yupoo' || !isHttpUrl(s.url)) {
+    errors.push('Die Quelle ist ungültig.');
+    return;
+  }
+  if (s.albumId != null && !ALBUM_ID.test(String(s.albumId))) errors.push('Die Album-Nummer ist ungültig.');
+  optStr(s, 'seller', 80, errors, 'Seller');
+  optStr(s, 'title', 300, errors, 'Albumtitel');
+  optStr(s, 'description', 4000, errors, 'Albumtext');
+  if (s.photoUrls !== undefined && (!Array.isArray(s.photoUrls) || s.photoUrls.length > 80 || s.photoUrls.some((u) => !YUPOO_PHOTO.test(String(u))))) {
+    errors.push('Die Album-Fotos müssen Yupoo-Adressen sein.');
+  }
+}
+
+function checkImport(imp, errors) {
+  if (imp === undefined || imp === null) return;
+  if (!isObj(imp) || !IMPORT_STATES.includes(imp.state)) {
+    errors.push('Der Stand des Auslesens ist ungültig.');
+    return;
+  }
+  optStr(imp, 'error', 500, errors, 'Fehlermeldung');
+  ['provider', 'model', 'step'].forEach((k) => optStr(imp, k, 120, errors));
+  if (imp.aiAt != null && !ISO.test(String(imp.aiAt))) errors.push('aiAt ist kein Datum.');
+}
+
 export function validateHistoryEntry(h) {
   const errors = [];
-  if (!isObj(h)) return { ok: false, errors: ['Verlaufseintrag fehlt.'] };
-  if (!ID.test(String(h.id ?? ''))) errors.push('Der Verlaufseintrag braucht eine gültige id.');
-  if (!ISO.test(String(h.date ?? ''))) errors.push('Der Verlaufseintrag braucht ein Datum.');
+  if (!isObj(h)) return { ok: false, errors: ['Eintrag fehlt.'] };
+  if (!ID.test(String(h.id ?? ''))) errors.push('Der Eintrag braucht eine gültige id.');
+  if (!ISO.test(String(h.date ?? ''))) errors.push('Der Eintrag braucht ein Datum.');
   if (!CATEGORIES.includes(h.category)) errors.push('Unbekannte Kategorie.');
   optStr(h, 'brand', 200, errors, 'Marke');
   optStr(h, 'name', 200, errors, 'Produktname');
   optStr(h, 'material', 500, errors, 'Material');
   optStr(h, 'productNote', 4000, errors, 'Notiz');
+  if (h.status !== undefined && h.status !== null && !WISH_STATUS.includes(h.status)) errors.push('Unbekannter Status.');
+  if (h.colors !== undefined && (!Array.isArray(h.colors) || h.colors.length > 8 || h.colors.some((c) => !/^#[0-9a-fA-F]{6}$/.test(String(c))))) {
+    errors.push('Farben müssen Hex-Werte sein.');
+  }
   checkLinks(h.links, errors);
   checkImages(h.images, h.thumbnail, errors);
   validateChart(h.chart, errors);
+  checkDismissed(h.dismissed, errors);
+  checkSource(h.source, errors);
+  checkImport(h.import, errors);
   if (h.check !== undefined && h.check !== null && !isObj(h.check)) errors.push('check ist ungültig.');
+  return { ok: errors.length === 0, errors };
+}
+
+const SELLER_KINDS = ['yupoo', 'link'];
+
+export function validateSeller(s) {
+  const errors = [];
+  if (!isObj(s)) return { ok: false, errors: ['Seller fehlt.'] };
+  if (!ID.test(String(s.id ?? ''))) errors.push('Der Seller braucht eine gültige id.');
+  if (!SELLER_KINDS.includes(s.kind)) errors.push('Unbekannte Seller-Art.');
+  if (!isHttpUrl(s.url)) errors.push('Der Seller braucht eine http(s)-Adresse.');
+  else if (s.kind === 'yupoo' && !parseYupooUrl(s.url)) errors.push('Das ist keine Yupoo-Seller-Adresse.');
+  if (!isStr(s.name, 120) || !s.name.trim()) errors.push('Der Seller braucht einen Namen (höchstens 120 Zeichen).');
+  optStr(s, 'host', 200, errors, 'Host');
+  optStr(s, 'note', 1000, errors, 'Notiz');
+  if (s.tags !== undefined && (!Array.isArray(s.tags) || s.tags.length > 12 || s.tags.some((t) => !isStr(t, 40)))) {
+    errors.push('Höchstens 12 Schlagworte mit je höchstens 40 Zeichen.');
+  }
+  if (s.favorite !== undefined && typeof s.favorite !== 'boolean') errors.push('favorite muss ja oder nein sein.');
+  for (const k of ['createdAt', 'updatedAt', 'lastOpenedAt']) {
+    if (s[k] != null && !ISO.test(String(s[k]))) errors.push(`${k} ist kein Datum.`);
+  }
+  if (s.watch !== undefined && s.watch !== null && !isObj(s.watch)) errors.push('watch ist ungültig.');
   return { ok: errors.length === 0, errors };
 }
 

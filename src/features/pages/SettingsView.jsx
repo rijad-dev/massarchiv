@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { DisplayTitle, BracketLabel } from '../../ui/parts.jsx';
+import ModelPicker from '../../ui/ModelPicker.jsx';
 import { api } from '../../lib/api.js';
 import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
 import { ENGINE_VERSION } from '../../../shared/fit/config.js';
@@ -35,11 +36,16 @@ export default function SettingsView() {
   const llm = settings?.llm ?? {};
   const [form, setForm] = useState({ provider: llm.provider ?? '', model: llm.model ?? '', visionModel: llm.visionModel ?? '', ollamaUrl: llm.ollamaUrl ?? '', apiKey: '' });
   const [test, setTest] = useState(null);
-  const [models, setModels] = useState([]);
   // null = nicht angefasst: dann zeigt das Feld den gespeicherten Pfad.
   const [browserDraft, setBrowserPath] = useState(null);
   const browserPath = browserDraft ?? settings?.browser?.path ?? '';
   const [importMsg, setImportMsg] = useState('');
+
+  // Beim Anbieterwechsel passt das alte Modell nicht mehr: zurück auf den
+  // Standard, außer es ist der gespeicherte Anbieter mit seinem Modell.
+  const modelsFor = (provider) => (provider === llm.provider
+    ? { provider, model: llm.model ?? '', visionModel: llm.visionModel ?? '' }
+    : { provider, model: '', visionModel: '' });
 
   const saveLlm = async (extra = {}) => {
     const patch = { provider: form.provider, model: form.model.trim(), visionModel: form.visionModel.trim(), ollamaUrl: form.ollamaUrl.trim(), ...extra };
@@ -63,14 +69,6 @@ export default function SettingsView() {
     }
   };
 
-  const loadModels = async () => {
-    try {
-      setModels((await api.get('/api/llm/ollama-models')).models ?? []);
-    } catch (e) {
-      toast.show(e.message, { tone: 'error' });
-    }
-  };
-
   const saveBrowser = async (mode) => {
     try {
       await saveSettings({ browser: { mode, path: mode === 'custom' ? browserPath.trim() : '' } });
@@ -85,7 +83,7 @@ export default function SettingsView() {
     try {
       const data = JSON.parse(await file.text());
       const r = await api.post('/api/import', data, { timeout: 120_000 });
-      setImportMsg(`Importiert: ${r.counts.wardrobe} Teile, ${r.counts.history} Analysen. Vorher wurde gesichert.`);
+      setImportMsg(`Importiert: ${r.counts.wardrobe} Teile, ${r.counts.history} auf der Wunschliste. Vorher wurde gesichert.`);
       reload();
     } catch (e) {
       setImportMsg(e.errors?.length ? `${e.message} ${e.errors.slice(0, 3).join(' ')}` : e.message);
@@ -100,10 +98,10 @@ export default function SettingsView() {
       </div>
       <DisplayTitle lines={['Einstellungen']} />
       <div className="mt-10">
-        <Section index="01" title="Screenshots auslesen" text="Die Größenrechnung läuft immer lokal. Zum Auslesen gehen nur die eingefügten Screenshots an den gewählten Anbieter, keine Garderobe und keine Körperdaten.">
+        <Section index="01" title="Screenshots auslesen" text="Die Größenrechnung läuft immer lokal. An den gewählten Anbieter gehen nur eingefügte Screenshots oder, beim Stern, Albumfotos und Albumtext. Garderobe und Körperdaten nie. Tabellen zu lesen ist keine schwere Aufgabe: Das empfohlene, kleine Modell reicht.">
           <div className="grid gap-2 sm:grid-cols-2">
             {PROVIDERS.map(([id, text]) => (
-              <button key={id} type="button" onClick={() => setForm((f) => ({ ...f, provider: id }))} className={`rounded-card border p-4 text-left transition-colors ${form.provider === id ? 'border-accent bg-accent-tint' : 'border-line bg-surface hover:border-line-strong'}`}>
+              <button key={id} type="button" onClick={() => setForm((f) => ({ ...f, ...modelsFor(id) }))} className={`rounded-card border p-4 text-left transition-colors ${form.provider === id ? 'border-accent bg-accent-tint' : 'border-line bg-surface hover:border-line-strong'}`}>
                 <div className="text-[16px]">{PROVIDER_NAMES[id]}</div>
                 <div className="mt-1 text-[13px] text-ink-2">{text}</div>
               </button>
@@ -111,22 +109,29 @@ export default function SettingsView() {
           </div>
           {form.provider && (
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="field">
-                <span className="t-label text-ink-2">Modell</span>
-                <input className="input t-mono" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={DEFAULT_MODELS[form.provider]} list="ollama-models" />
-              </label>
+              <ModelPicker
+                provider={form.provider}
+                value={form.model}
+                placeholder={DEFAULT_MODELS[form.provider]}
+                onChange={(model) => setForm((f) => ({ ...f, model }))}
+                refreshKey={`${llm.provider}|${llm.apiKeySet}|${llm.ollamaUrl ?? ''}`}
+                needsVision={form.provider !== 'ollama'}
+                label={form.provider === 'ollama' ? 'Modell (Chat)' : 'Modell'}
+              />
               {form.provider === 'ollama' ? (
                 <>
-                  <label className="field">
-                    <span className="t-label text-ink-2">Vision-Modell</span>
-                    <input className="input t-mono" value={form.visionModel} onChange={(e) => setForm({ ...form, visionModel: e.target.value })} placeholder={DEFAULT_MODELS.ollamaVision} list="ollama-models" />
-                  </label>
+                  <ModelPicker
+                    provider="ollama"
+                    value={form.visionModel}
+                    placeholder={DEFAULT_MODELS.ollamaVision}
+                    onChange={(visionModel) => setForm((f) => ({ ...f, visionModel }))}
+                    refreshKey={`${llm.provider}|${llm.ollamaUrl ?? ''}`}
+                    label="Vision-Modell (Auslesen)"
+                  />
                   <label className="field">
                     <span className="t-label text-ink-2">Ollama-Adresse</span>
                     <input className="input t-mono" value={form.ollamaUrl} onChange={(e) => setForm({ ...form, ollamaUrl: e.target.value })} placeholder="http://localhost:11434" />
                   </label>
-                  <div className="flex items-end"><button type="button" className="btn" onClick={loadModels}>Installierte Modelle laden</button></div>
-                  <datalist id="ollama-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
                 </>
               ) : (
                 <label className="field">
@@ -135,6 +140,9 @@ export default function SettingsView() {
                 </label>
               )}
             </div>
+          )}
+          {form.provider === 'anthropic' && (
+            <p className="mt-3 max-w-[60ch] text-[13px] text-loose">Bekannter Fehler: Das Auslesen mit Claude scheitert derzeit an einer Einstellung der neuen Claude-Modelle. Die Behebung folgt in einer späteren Runde; bis dahin OpenAI oder Gemini wählen.</p>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <button type="button" className="btn btn-accent btn-dot" disabled={!form.provider} onClick={() => saveLlm()}>Speichern</button>

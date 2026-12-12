@@ -14,6 +14,7 @@ dist/
 
 # Massarchiv v2: Sicherungen, Entwicklungsdaten und lokale Dateien mit echten Werten
 backups/
+cache/
 dev-data/
 *.local.*
 .superpowers/

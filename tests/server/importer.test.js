@@ -1,0 +1,193 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { openStore } from '../../server/db.js';
+import { createImporter } from '../../server/wishlist/importer.js';
+import { YupooError } from '../../server/yupoo/client.js';
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+const ALBUM_URL = 'https://nordlicht.x.yupoo.com/albums/812345670?uid=1&isSubCate=false';
+const albumHtml = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'yupoo', 'album.html'), 'utf8');
+
+const FINDER = { kategorie: 'Hose / Jeans', marke: 'Nordlicht', produktname: 'Cargo-Hose', material: '', tabellenBilder: [3], etikettBilder: [] };
+const EXTRACT = {
+  marke: '', produktname: '', kategorie: 'Hose / Jeans', material: '100% Baumwolle', bildRollen: ['tabelle'],
+  tabelle: { tabellenart: 'kleidung', einheit: 'cm', spalten: ['Waist', 'Hip', 'Length'], zeilen: [{ groesse: 'M', werte: ['80', '104', '102'] }, { groesse: 'L', werte: ['84', '108', '104'] }] },
+};
+
+let tmp;
+let store;
+let uploadsDir;
+let llmCalls;
+let photoCalls;
+let pageCalls;
+let photoFails;
+
+// KI-Double: antwortet je nach Schema als Finder oder als Tabellen-Leser.
+const llmFetch = async (url, init) => {
+  const body = JSON.parse(init.body);
+  llmCalls.push(body);
+  const isFinder = Boolean(body.response_format?.json_schema?.schema?.properties?.tabellenBilder);
+  return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(isFinder ? FINDER : EXTRACT) } }] }), text: async () => '' };
+};
+
+const yupoo = {
+  async getPage(url) {
+    pageCalls.push(url);
+    return { url, html: albumHtml };
+  },
+  async getPhoto(url) {
+    photoCalls.push(url);
+    if (photoFails) throw new YupooError('Yupoo blockt gerade kurz. Gleich noch einmal versuchen.', 503);
+    return { buffer: JPEG, type: 'jpg', mime: 'image/jpeg' };
+  },
+};
+
+const make = () => createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch });
+const withAi = () => store.saveAppSettings({ llm: { provider: 'openai', apiKey: 'test-key' } });
+
+beforeEach(async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'massarchiv-import-'));
+  uploadsDir = path.join(tmp, 'uploads');
+  fs.mkdirSync(uploadsDir);
+  store = await openStore(path.join(tmp, 'wardrobe.db'));
+  llmCalls = [];
+  photoCalls = [];
+  pageCalls = [];
+  photoFails = false;
+});
+
+afterEach(async () => {
+  await store.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe('Stern: einmaliges Auslesen eines Albums', () => {
+  it('legt den Eintrag sofort an und liest ihn danach vollständig aus', async () => {
+    await withAi();
+    const importer = make();
+    const entry = await importer.startFromAlbum(ALBUM_URL);
+    expect(entry).toMatchObject({ status: 'wunsch', import: { state: 'laedt' }, links: ['https://nordlicht.x.yupoo.com/albums/812345670?uid=1'] });
+    expect(entry.source).toMatchObject({ kind: 'yupoo', seller: 'nordlicht', albumId: '812345670' });
+
+    await importer.idle();
+    const [done] = await store.getHistory();
+    expect(done.import).toMatchObject({ state: 'fertig', provider: 'openai', model: 'gpt-6-luna' });
+    expect(done.import.aiAt).toMatch(/^\d{4}-/);
+    expect(done).toMatchObject({ brand: 'Nordlicht', name: 'Cargo-Hose', category: 'Hose / Jeans', material: '100% Baumwolle' });
+    expect(done.chart.sizes).toEqual(['M', 'L']);
+    expect(done.images).toHaveLength(3);
+    expect(done.thumbnail).toBe(done.images[0].url);
+    for (const img of done.images) expect(fs.existsSync(path.join(uploadsDir, path.basename(img.url)))).toBe(true);
+    expect(done.links).toEqual(expect.arrayContaining([
+      'https://nordlicht.x.yupoo.com/albums/812345670?uid=1',
+      'https://weidian.com/item.html?itemID=1234567890',
+      'https://item.taobao.com/item.htm?id=681234567890',
+    ]));
+    expect(done.links.some((l) => l.startsWith('https://www.kakobuy.com/'))).toBe(true);
+    expect(done.source.title).toBe('￥229 Cargo K1042');
+    expect(done.check).toBeTruthy();
+    expect(llmCalls).toHaveLength(2);
+    // Erstes Foto scharf, die übrigen als Vorschau, die Tabelle danach scharf.
+    expect(llmCalls[0].messages[1].content.filter((p) => p.type === 'image_url').map((p) => p.image_url.detail)).toEqual(['high', 'low', 'low']);
+    expect(llmCalls[1].messages[1].content.filter((p) => p.type === 'image_url')).toHaveLength(1);
+  });
+
+  it('merkt dasselbe Album nur einmal', async () => {
+    const importer = make();
+    const a = await importer.startFromAlbum(ALBUM_URL);
+    const b = await importer.startFromAlbum('https://x.yupoo.com/photos/nordlicht/albums/812345670');
+    expect(b.id).toBe(a.id);
+    await importer.idle();
+    expect(await store.getHistory()).toHaveLength(1);
+  });
+
+  it('lehnt alles ab, was kein Yupoo-Album ist', async () => {
+    await expect(make().startFromAlbum('https://nordlicht.x.yupoo.com/albums')).rejects.toMatchObject({ status: 400 });
+    await expect(make().startFromAlbum('https://evil.example/albums/1')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('übernimmt ohne Anbieter Fotos und Links und holt die KI auf Knopfdruck nach', async () => {
+    const importer = make();
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    let [e] = await store.getHistory();
+    expect(e.import.state).toBe('ohne-ki');
+    expect(e.images).toHaveLength(3);
+    expect(llmCalls).toHaveLength(0);
+    await withAi();
+    await importer.retry(id);
+    await importer.idle();
+    [e] = await store.getHistory();
+    expect(e.import.state).toBe('fertig');
+    expect(llmCalls).toHaveLength(2);
+    expect(pageCalls).toHaveLength(1);
+  });
+
+  it('fragt die KI nie ein zweites Mal von selbst', async () => {
+    await withAi();
+    const importer = make();
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    await importer.retry(id);
+    await importer.resumeAll();
+    await importer.idle();
+    expect(llmCalls).toHaveLength(2);
+  });
+
+  it('meldet Fehler und macht beim fehlgeschlagenen Schritt weiter', async () => {
+    await withAi();
+    const importer = make();
+    photoFails = true;
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    let [e] = await store.getHistory();
+    expect(e.import.state).toBe('fehler');
+    expect(e.import.error).toContain('Yupoo blockt');
+    photoFails = false;
+    await importer.retry(id);
+    await importer.idle();
+    [e] = await store.getHistory();
+    expect(e.import.state).toBe('fertig');
+    expect(pageCalls).toHaveLength(1);
+  });
+
+  it('setzt nach einem Neustart fort', async () => {
+    await withAi();
+    const first = make();
+    const { id } = await first.startFromAlbum(ALBUM_URL);
+    await first.idle();
+    const [e] = await store.getHistory();
+    await store.saveHistoryEntry({ ...e, images: [], thumbnail: null, import: { state: 'bilder' } });
+    const second = make();
+    await second.resumeAll();
+    await second.idle();
+    const [again] = await store.getHistory();
+    expect(again.id).toBe(id);
+    expect(again.images).toHaveLength(3);
+    expect(again.import.state).toBe('fertig');
+  });
+
+  it('liest auf Knopfdruck ein bestimmtes Foto als Größentabelle', async () => {
+    const importer = make();
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    await withAi();
+    const updated = await importer.readChart(id, 2);
+    expect(updated.chart.sizes).toEqual(['M', 'L']);
+    expect(llmCalls).toHaveLength(1);
+    expect(photoCalls.at(-1)).toBe('https://photo.yupoo.com/nordlicht/e5e5e5e5e5/big.jpg');
+  });
+
+  it('nimmt eine Tabelle aus dem Albumtext ohne zweiten KI-Aufruf', async () => {
+    await withAi();
+    const withTable = albumHtml.replace('Size S M L XL', 'Size Waist Hip Length<br>M 80 104 102<br>L 84 108 104');
+    const importer = createImporter({ store, yupoo: { ...yupoo, getPage: async (url) => ({ url, html: withTable }) }, uploadsDir, fetchImpl: llmFetch });
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    const [e] = await store.getHistory();
+    expect(e.chart.sizes).toEqual(['M', 'L']);
+    expect(llmCalls).toHaveLength(1);
+  });
+});

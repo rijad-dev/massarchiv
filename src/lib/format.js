@@ -34,3 +34,20 @@ export function hostOf(url) {
     return url;
   }
 }
+
+// „gerade eben“, „vor 12 Min.“, „vor 3 Std.“, „vor 2 Tagen“
+export function ago(iso, now = Date.now()) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const min = Math.max(0, Math.round((now - t) / 60_000));
+  if (min < 1) return 'gerade eben';
+  if (min < 60) return `vor ${min} Min.`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `vor ${h} Std.`;
+  const d = Math.round(h / 24);
+  return `vor ${d} ${d === 1 ? 'Tag' : 'Tagen'}`;
+}
+
+export function clockTime(ms) {
+  return new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}

@@ -23,7 +23,7 @@ export function GarmentPlaceholder({ garment, compact = false }) {
   );
 }
 
-const GarmentCard = forwardRef(function GarmentCard({ garment, selected, highlight, onSelect, index = 0, badge, meta }, ref) {
+const GarmentCard = forwardRef(function GarmentCard({ garment, selected, highlight, onSelect, index = 0, badge, meta, busy = false }, ref) {
   const fit = badge ?? fitBadge(garment);
   const img = coverImage(garment);
   const review = meta === undefined && needsReview(garment).length > 0;
@@ -55,7 +55,9 @@ const GarmentCard = forwardRef(function GarmentCard({ garment, selected, highlig
         ) : (
           <GarmentPlaceholder garment={garment} />
         )}
-        <FitChip group={fit.group} label={fit.label} className="absolute left-2.5 top-2.5" />
+        {busy && <div className="skeleton absolute inset-0 rounded-none opacity-70" aria-hidden />}
+        {/* Weißer Grund unter dem getönten Chip: lesbar auch auf Fotos. */}
+        <span className="absolute left-2.5 top-2.5 rounded-md bg-surface"><FitChip group={fit.group} label={fit.label} /></span>
         {review && <span className="t-label absolute right-2.5 top-2.5 rounded-md bg-surface px-2 py-1 text-accent">Prüfen</span>}
       </div>
       <div className="px-1.5 pb-1 pt-3">

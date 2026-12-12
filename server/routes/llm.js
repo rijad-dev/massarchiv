@@ -1,10 +1,11 @@
-// KI-Routen: Screenshots auslesen, Chat, Verbindungstest, Ollama-Modelle und
+// KI-Routen: Screenshots auslesen, Chat, Verbindungstest, Modell-Liste und
 // die einmalige Übernahme alter Browser-Einstellungen. Der API-Key liegt nur
 // auf dem Server; der Client schickt nie einen Key mit.
 
 import express from 'express';
 import { callModel, LlmError } from '../llm/providers.js';
 import { extractFromImages } from '../llm/extract.js';
+import { createModelLister } from '../llm/models.js';
 import { maskSettings } from './data.js';
 import { validateAppSettings } from '../../shared/schema.js';
 
@@ -90,16 +91,12 @@ export function llmRouter({ store, fetchImpl } = {}) {
     return { ok: true, text: text.trim().slice(0, 40) };
   }));
 
-  r.get('/llm/ollama-models', send(async () => {
-    const base = (await settingsOf()).ollamaUrl || 'http://localhost:11434';
-    try {
-      const response = await (fetchImpl ?? fetch)(`${base}/api/tags`, { signal: AbortSignal.timeout(3000) });
-      if (!response.ok) throw new Error(String(response.status));
-      const data = await response.json();
-      return { models: (data.models ?? []).map((m) => m.name) };
-    } catch {
-      throw new LlmError('Ollama ist nicht erreichbar. Läuft Ollama?', 502);
-    }
+  // Modelle des Anbieters mit Einstufung und Kosten pro Teil (siehe llm-catalog).
+  const listModels = createModelLister({ fetchImpl: fetchImpl ?? fetch });
+  r.get('/llm/models', send(async (req) => {
+    const provider = String(req.query.provider ?? '');
+    if (!['ollama', 'anthropic', 'openai', 'gemini'].includes(provider)) throw badRequest('Unbekannter Anbieter.');
+    return listModels(provider, await settingsOf());
   }));
 
   // Einmalige Übernahme der alten Einstellungen aus dem Browser-Speicher.

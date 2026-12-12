@@ -1,14 +1,14 @@
-// Daten-Routen: Garderobe, Verlauf, Papierkorb, Steckbrief, Einstellungen,
+// Daten-Routen: Garderobe, Wunschliste, Papierkorb, Steckbrief, Einstellungen,
 // Chats, Export und Import. Jede schreibende Route validiert an der Grenze.
 
 import express from 'express';
-import { validateGarment, validateHistoryEntry, validateProfile, validateAppSettings } from '../../shared/schema.js';
+import { validateGarment, validateHistoryEntry, validateProfile, validateAppSettings, validateSeller } from '../../shared/schema.js';
 import { migrateAll, SCHEMA_VERSION } from '../../shared/migrate.js';
 import { deriveOverallFit } from '../../shared/fit/feedback.js';
 import { validateBrowserPath } from '../../browser-launcher.js';
+import { isImporting } from '../../shared/wishlist.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const HISTORY_LIMIT = 200;
 const CHAT_LIMIT = 30;
 
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((error) => {
@@ -60,12 +60,14 @@ export function dataRouter({ store, backup }) {
 
   r.get('/history', wrap(async (req, res) => res.json(await store.getHistory())));
 
+  // Wunschliste: wird nie automatisch gekürzt, auch Aussortiertes bleibt.
   r.post('/history', wrap(async (req, res) => {
     const check = validateHistoryEntry(req.body);
-    if (!check.ok) return res.status(400).json({ error: 'Ungültiger Verlaufseintrag.', errors: check.errors });
-    const saved = await store.saveHistoryEntry({ ...req.body, schemaVersion: SCHEMA_VERSION });
-    await store.pruneHistory(HISTORY_LIMIT);
-    return res.json(saved);
+    if (!check.ok) return res.status(400).json({ error: 'Ungültiger Eintrag der Wunschliste.', errors: check.errors });
+    // Während des Auslesens schreibt nur der Server, sonst gingen Fotos verloren.
+    const stored = await store.getHistoryEntry(req.body.id);
+    if (stored && isImporting(stored)) return res.status(409).json({ error: 'Wird gerade ausgelesen. Gleich noch einmal versuchen.' });
+    return res.json(await store.saveHistoryEntry({ ...req.body, schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() }));
   }));
 
   r.delete('/history/:id', wrap(async (req, res) => res.json(await store.deleteHistoryEntry(req.params.id))));
@@ -108,11 +110,11 @@ export function dataRouter({ store, backup }) {
 
   // Sicherung als JSON: alles außer dem API-Key.
   r.get('/export', wrap(async (req, res) => {
-    const [wardrobe, history, trash, profile, settings] = await Promise.all([
-      store.getWardrobe(), store.getHistory(), store.getTrash(), store.getProfile(), store.getAppSettings(),
+    const [wardrobe, history, trash, profile, settings, sellers] = await Promise.all([
+      store.getWardrobe(), store.getHistory(), store.getTrash(), store.getProfile(), store.getAppSettings(), store.getSellers(),
     ]);
     res.setHeader('Content-Disposition', 'attachment; filename="massarchiv-sicherung.json"');
-    return res.json({ format: 'massarchiv', version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), wardrobe, history, trash, profile, settings: maskSettings(settings) });
+    return res.json({ format: 'massarchiv', version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), wardrobe, history, trash, sellers, profile, settings: maskSettings(settings) });
   }));
 
   // Import: alles prüfen, dann sichern, dann in einer Transaktion ersetzen.
@@ -131,11 +133,15 @@ export function dataRouter({ store, backup }) {
       migrated.history.forEach((h) => { const c = validateHistoryEntry(h); if (!c.ok) errors.push(`${h.id}: ${c.errors.join(' ')}`); });
     }
     if (body.profile !== undefined && body.profile !== null && !validateProfile(body.profile).ok) errors.push('Steckbrief ungültig.');
+    // Ältere Sicherungen haben keine Seller: dann bleibt die Seller-Liste, wie sie ist.
+    const sellers = Array.isArray(body.sellers) ? body.sellers : null;
+    if (body.sellers !== undefined && !sellers) errors.push('Die Seller-Liste ist ungültig.');
+    (sellers ?? []).forEach((s) => { const c = validateSeller(s); if (!c.ok) errors.push(`Seller ${s?.name ?? '?'}: ${c.errors.join(' ')}`); });
     if (errors.length) return res.status(400).json({ error: 'Import abgebrochen, nichts wurde geändert.', errors: errors.slice(0, 20) });
     await backup('vor-import');
-    await store.replaceAll(migrated);
+    await store.replaceAll({ ...migrated, ...(sellers ? { sellers } : {}) });
     if (body.profile) await store.saveProfile(body.profile);
-    return res.json({ ok: true, counts: { wardrobe: migrated.wardrobe.length, history: migrated.history.length, trash: migrated.trash.length } });
+    return res.json({ ok: true, counts: { wardrobe: migrated.wardrobe.length, history: migrated.history.length, trash: migrated.trash.length, sellers: sellers?.length ?? 0 } });
   }));
 
   return r;

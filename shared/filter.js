@@ -1,4 +1,4 @@
-// Filter-Kern für Garderobe und Verlauf: Suche über alle Felder mit
+// Filter-Kern für Garderobe und Wunschliste: Suche über alle Felder mit
 // Umlaut-Faltung, Facetten-Zähler nach der Suche, Reset verschwundener Werte,
 // stabile Sortierung mit fehlenden Daten am Ende.
 
@@ -9,11 +9,15 @@ export function foldText(s) {
   return String(s ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
 }
 
+// Für die Suche zusätzlich ae/oe/ue wie a/o/u: „groessen“ findet „Größen“.
+// Beide Seiten werden gleich gefaltet, deshalb bleibt die Suche symmetrisch.
+const searchFold = (s) => foldText(s).replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+
 // Jedes Wort der Suche muss irgendwo vorkommen, egal in welchem Feld.
 export function matchesQuery(query, fields) {
-  const tokens = foldText(query).split(/\s+/).filter(Boolean);
+  const tokens = searchFold(query).split(/\s+/).filter(Boolean);
   if (!tokens.length) return true;
-  const hay = foldText(fields.flat().filter((v) => v !== null && v !== undefined).join(' '));
+  const hay = searchFold(fields.flat().filter((v) => v !== null && v !== undefined).join(' '));
   return tokens.every((t) => hay.includes(t));
 }
 

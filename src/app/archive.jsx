@@ -4,11 +4,13 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
+import { dismissEntry, restoreEntry, isImporting } from '../../shared/wishlist.js';
+import { dominantColors } from '../lib/images.js';
 import { useToast } from './toast.jsx';
 
 const ArchiveContext = createContext(null);
 
-const EMPTY = { wardrobe: [], history: [], trash: [], profile: {}, settings: {} };
+const EMPTY = { wardrobe: [], history: [], trash: [], sellers: [], drops: [], profile: {}, settings: {} };
 
 // Einmalig: alte KI-Einstellungen aus dem Browser-Speicher auf den Server.
 async function importLegacySettings() {
@@ -41,14 +43,16 @@ export function ArchiveProvider({ children }) {
 
   const fetchAll = useCallback(async () => {
     await importLegacySettings();
-    const [wardrobe, history, trash, profile, settings] = await Promise.all([
-      api.get('/api/wardrobe'), api.get('/api/history'), api.get('/api/trash'), api.get('/api/profile'), api.get('/api/app-settings'),
+    const [wardrobe, history, trash, sellers, drops, profile, settings] = await Promise.all([
+      api.get('/api/wardrobe'), api.get('/api/history'), api.get('/api/trash'), api.get('/api/sellers'), api.get('/api/drops'), api.get('/api/profile'), api.get('/api/app-settings'),
     ]);
-    return { wardrobe, history, trash, profile: profile ?? {}, settings: settings ?? {} };
+    return { wardrobe, history, trash, sellers, drops, profile: profile ?? {}, settings: settings ?? {} };
   }, []);
 
+  // Bekannte Drops, damit nur wirklich neue einen Hinweis bekommen.
+  const knownDrops = useRef(null);
   const apply = useCallback((promise) => promise.then(
-    (next) => { setData(next); setStatus('ready'); },
+    (next) => { knownDrops.current = new Set(next.drops.map((d) => d.id)); setData(next); setStatus('ready'); },
     (e) => { setError(e); setStatus('error'); },
   ), []);
 
@@ -125,17 +129,101 @@ export function ArchiveProvider({ children }) {
     }
   }, [toast, fail]);
 
-  const saveHistory = useCallback(async (entry, { quiet = false } = {}) => {
+  // Wunschliste (Tabelle history). Gleiches Muster wie bei der Garderobe:
+  // sofort anzeigen, bei Fehlern zurückrollen.
+  const persistHistory = useCallback(async (entry) => {
+    let before = null;
+    setData((d) => {
+      before = d.history;
+      return { ...d, history: upsert(d.history, entry) };
+    });
     try {
       const saved = await api.post('/api/history', entry);
       patch('history', (list) => upsert(list, saved));
-      if (!quiet) toast.show('Im Verlauf gemerkt');
       return saved;
+    } catch (e) {
+      if (before) setData((d) => ({ ...d, history: before }));
+      fail(e);
+      throw e;
+    }
+  }, [fail]);
+
+  const saveHistory = useCallback(async (entry, { quiet = false, undoFrom, message } = {}) => {
+    const saved = await persistHistory(entry);
+    if (!quiet) {
+      const action = undoFrom ? { label: 'Rückgängig', onClick: () => persistHistory(undoFrom).catch(() => {}) } : undefined;
+      toast.show(message ?? (undoFrom ? 'Gespeichert' : 'Auf der Wunschliste'), { key: `wish:${entry.id}`, action });
+    }
+    return saved;
+  }, [toast, persistHistory]);
+
+  const dismissWish = useCallback(async (entry, reasons, note) => {
+    await persistHistory(dismissEntry(entry, reasons, note));
+    toast.show('Aussortiert', { key: `wish:${entry.id}`, action: { label: 'Rückgängig', onClick: () => persistHistory(entry).catch(() => {}) } });
+  }, [toast, persistHistory]);
+
+  // Stern in der Leinwand: Eintrag entsteht sofort, das Auslesen läuft auf dem Server.
+  const starAlbum = useCallback(async (url) => {
+    try {
+      const entry = await api.post('/api/wishlist/from-album', { url });
+      patch('history', (list) => upsert(list, entry));
+      toast.show('Auf der Wunschliste. Maßarchiv liest das Album aus.', { key: `wish:${entry.id}` });
+      return entry;
     } catch (e) {
       fail(e);
       throw e;
     }
   }, [toast, fail]);
+
+  const retryImport = useCallback(async (entry) => {
+    try {
+      await api.post(`/api/wishlist/${entry.id}/retry`);
+      // Der Server setzt den Stand gleich selbst; bis dahin sofort „läuft“ zeigen.
+      patch('history', (list) => upsert(list, { ...entry, import: { ...entry.import, state: 'laedt', error: null } }));
+    } catch (e) {
+      fail(e);
+    }
+  }, [fail]);
+
+  const readChart = useCallback(async (entry, index) => {
+    toast.show('Liest die Größentabelle…', { key: `wish:${entry.id}` });
+    try {
+      const saved = await api.post(`/api/wishlist/${entry.id}/read-chart`, { index }, { timeout: 180_000 });
+      patch('history', (list) => upsert(list, saved));
+      toast.show('Größentabelle übernommen', { key: `wish:${entry.id}` });
+      return saved;
+    } catch (e) {
+      fail(e);
+      return null;
+    }
+  }, [toast, fail]);
+
+  // Stern zurücknehmen. Rückgängig legt den Eintrag wieder an und setzt ein
+  // unterbrochenes Auslesen fort.
+  const unstarWish = useCallback(async (entry) => {
+    patch('history', (list) => list.filter((x) => x.id !== entry.id));
+    try {
+      await api.del(`/api/history/${entry.id}`);
+      toast.show('Von der Wunschliste genommen', {
+        key: `wish:${entry.id}`,
+        action: {
+          label: 'Rückgängig',
+          onClick: async () => {
+            await persistHistory(entry).catch(() => {});
+            if (isImporting(entry)) api.post(`/api/wishlist/${entry.id}/retry`).catch(() => {});
+          },
+        },
+      });
+    } catch (e) {
+      patch('history', (list) => upsert(list, entry));
+      fail(e);
+    }
+  }, [toast, fail, persistHistory]);
+
+  const restoreWish = useCallback(async (entry) => {
+    await persistHistory(restoreEntry(entry));
+    toast.show('Zurück auf der Wunschliste', { key: `wish:${entry.id}`, action: { label: 'Rückgängig', onClick: () => persistHistory(entry).catch(() => {}) } });
+  }, [toast, persistHistory]);
 
   const deleteHistory = useCallback(async (id) => {
     try {
@@ -145,6 +233,96 @@ export function ArchiveProvider({ children }) {
       fail(e);
     }
   }, [fail]);
+
+  // Seller: sofort anzeigen, bei Fehlern (z. B. sechster Favorit) zurückrollen.
+  const persistSeller = useCallback(async (seller) => {
+    let before = null;
+    setData((d) => {
+      before = d.sellers;
+      return { ...d, sellers: upsert(d.sellers, seller) };
+    });
+    try {
+      const saved = await api.post('/api/sellers', seller);
+      patch('sellers', (list) => upsert(list, saved));
+      return saved;
+    } catch (e) {
+      if (before) setData((d) => ({ ...d, sellers: before }));
+      fail(e);
+      throw e;
+    }
+  }, [fail]);
+
+  const saveSeller = useCallback(async (seller, { quiet = true, undoFrom, message } = {}) => {
+    const saved = await persistSeller(seller);
+    if (!quiet) {
+      const action = undoFrom ? { label: 'Rückgängig', onClick: () => persistSeller(undoFrom).catch(() => {}) } : undefined;
+      toast.show(message ?? 'Gespeichert', { key: `seller:${seller.id}`, action });
+    }
+    return saved;
+  }, [toast, persistSeller]);
+
+  const addSellers = useCallback(async (text) => {
+    const result = await api.post('/api/sellers/bulk', { text });
+    patch('sellers', (list) => [...result.added, ...list]);
+    return result;
+  }, []);
+
+  const deleteSeller = useCallback(async (seller) => {
+    patch('sellers', (list) => list.filter((x) => x.id !== seller.id));
+    try {
+      await api.del(`/api/sellers/${seller.id}`);
+      toast.show(`${seller.name} gelöscht`, { key: `seller:${seller.id}`, action: { label: 'Rückgängig', onClick: () => persistSeller(seller).catch(() => {}) } });
+    } catch (e) {
+      patch('sellers', (list) => upsert(list, seller));
+      fail(e);
+    }
+  }, [toast, fail, persistSeller]);
+
+  // Drops und Seller (samt Prüfstand) neu holen; neue Drops melden.
+  const refreshDrops = useCallback(async () => {
+    try {
+      const [drops, sellers] = await Promise.all([api.get('/api/drops'), api.get('/api/sellers')]);
+      setData((d) => ({ ...d, drops, sellers }));
+      const known = knownDrops.current;
+      if (known) {
+        const bySeller = new Map();
+        for (const x of drops) if (!x.seenAt && !known.has(x.id)) bySeller.set(x.sellerId, (bySeller.get(x.sellerId) ?? 0) + 1);
+        for (const [sellerId, n] of bySeller) {
+          const name = sellers.find((y) => y.id === sellerId)?.name ?? 'Ein Seller';
+          toast.show(`${name} hat ${n === 1 ? 'ein neues Album' : `${n} neue Alben`}`, { key: `drops:${sellerId}`, action: { label: 'Ansehen', onClick: () => { window.location.hash = '/seller'; } } });
+        }
+      }
+      knownDrops.current = new Set(drops.map((x) => x.id));
+    } catch { /* nächster Versuch */ }
+  }, [toast]);
+
+  // Beim Öffnen des Seller-Tabs: veraltete Favoriten prüfen lassen, dann nachsehen.
+  const checkDrops = useCallback(async () => {
+    try {
+      await api.post('/api/drops/check');
+    } catch { /* Prüfung ist nur ein Angebot */ }
+    setTimeout(refreshDrops, 12_000);
+  }, [refreshDrops]);
+
+  const markDropsSeen = useCallback(async ({ ids, sellerId }) => {
+    const at = new Date().toISOString();
+    patch('drops', (list) => list.map((d) => (!d.seenAt && (ids?.includes(d.id) || (sellerId && d.sellerId === sellerId)) ? { ...d, seenAt: at } : d)));
+    try {
+      await api.post('/api/drops/seen', ids ? { ids } : { sellerId });
+    } catch { /* bleibt lokal gesehen, beim nächsten Laden neu */ }
+  }, []);
+
+  // Alle 2 Minuten und beim Zurückkehren in den Tab nachsehen, solange die App sichtbar ist.
+  useEffect(() => {
+    if (status !== 'ready') return undefined;
+    const tick = () => { if (document.visibilityState === 'visible') refreshDrops(); };
+    const timer = setInterval(tick, 120_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [status, refreshDrops]);
 
   const saveProfile = useCallback(async (profile) => {
     try {
@@ -163,10 +341,37 @@ export function ArchiveProvider({ children }) {
     return saved;
   }, []);
 
+  // Während ein Album ausgelesen wird, alle 2 s den Stand holen.
+  const importing = data.history.some(isImporting);
+  useEffect(() => {
+    if (!importing) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const history = await api.get('/api/history');
+        setData((d) => ({ ...d, history }));
+      } catch { /* nächster Versuch in 2 s */ }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [importing]);
+
+  // Farben eines ausgelesenen Albums einmal lokal aus dem Titelbild (keine KI).
+  const colorTried = useRef(new Set());
+  useEffect(() => {
+    for (const e of data.history) {
+      if (!e.source || isImporting(e) || e.colors?.length || !e.thumbnail || colorTried.current.has(e.id)) continue;
+      colorTried.current.add(e.id);
+      dominantColors(e.thumbnail)
+        .then((colors) => (colors.length ? persistHistory({ ...e, colors }) : null))
+        .catch(() => {});
+    }
+  }, [data.history, persistHistory]);
+
   const value = useMemo(() => ({
     status, error, ...data, reload: load, focusId, setFocusId, highlightId, highlight,
-    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, deleteHistory, saveProfile, saveSettings,
-  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, deleteHistory, saveProfile, saveSettings]);
+    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory,
+    starAlbum, unstarWish, retryImport, readChart,
+    saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings,
+  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, starAlbum, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
 
   return <ArchiveContext.Provider value={value}>{children}</ArchiveContext.Provider>;
 }

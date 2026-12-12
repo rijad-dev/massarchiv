@@ -4,20 +4,28 @@
 import React, { Component, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useArchive } from './archive.jsx';
+import { wishStatus } from '../../shared/wishlist.js';
 import { useSmoothScroll, scrollToTop } from './scroll.js';
 import { Header, BottomBar, ProgressLine } from '../features/shell/Shell.jsx';
 import MenuOverlay from '../features/shell/MenuOverlay.jsx';
 import WardrobeView from '../features/wardrobe/WardrobeView.jsx';
-import HistoryView from '../features/history/HistoryView.jsx';
+import WishlistView from '../features/wishlist/WishlistView.jsx';
+import SellerView from '../features/sellers/SellerView.jsx';
+import BrowserCanvas from '../features/sellers/BrowserCanvas.jsx';
+import { CanvasStar } from '../features/sellers/BrowserBar.jsx';
 import AddModal from '../features/add/AddModal.jsx';
 import ProfileView from '../features/pages/ProfileView.jsx';
 import TrashView from '../features/pages/TrashView.jsx';
 import SettingsView from '../features/pages/SettingsView.jsx';
 import ChatPanel from '../features/pages/ChatPanel.jsx';
 
-const ROUTES = ['garderobe', 'verlauf', 'steckbrief', 'papierkorb', 'einstellungen'];
+const ROUTES = ['garderobe', 'wunschliste', 'seller', 'steckbrief', 'papierkorb', 'einstellungen'];
+// Alte Lesezeichen auf den Verlauf führen zur Wunschliste.
+const ALIASES = { verlauf: 'wunschliste' };
 const readRoute = () => {
-  const r = window.location.hash.replace(/^#\/?/, '');
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  if (ALIASES[raw]) window.history.replaceState(null, '', `#/${ALIASES[raw]}`);
+  const r = ALIASES[raw] ?? raw;
   return ROUTES.includes(r) ? r : 'garderobe';
 };
 
@@ -83,13 +91,45 @@ function ServerDown({ error, onRetry }) {
 
 export default function App() {
   useSmoothScroll();
-  const { status, error, reload, wardrobe, history, trash, highlight } = useArchive();
+  const { status, error, reload, wardrobe, history, trash, sellers, drops, highlight, saveSeller, starAlbum, unstarWish } = useArchive();
   const [route, navigate] = useHashRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const [addFiles, setAddFiles] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
+  // Offene Leinwand: { url, rect, key }. rect ist die Zeile, aus der sie wächst.
+  const [canvas, setCanvas] = useState(null);
 
   const openAdd = useCallback((files = []) => setAddFiles(files), []);
+  const openCanvas = useCallback((url, rect = null) => {
+    const r = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null;
+    setCanvas({ url, rect: r, key: Date.now() });
+  }, []);
+  const openSeller = useCallback((seller, rect) => {
+    if (seller.kind === 'yupoo') openCanvas(seller.url, rect);
+    else window.open(seller.url, '_blank', 'noopener');
+  }, [openCanvas]);
+  const closeCanvas = useCallback(() => setCanvas(null), []);
+  const [starBusy, setStarBusy] = useState(false);
+  // Stern oben rechts in der Leinwand: nur auf Albumseiten aktiv.
+  const renderStar = (meta) => {
+    const entry = meta?.albumId ? history.find((h) => h.source?.seller === meta.seller && h.source?.albumId === meta.albumId) : null;
+    const toggle = async () => {
+      setStarBusy(true);
+      try {
+        if (entry) await unstarWish(entry);
+        else await starAlbum(meta.url);
+      } catch { /* Meldung kommt aus der Aktion */ }
+      setStarBusy(false);
+    };
+    return <CanvasStar enabled={meta?.kind === 'album'} on={Boolean(entry)} busy={starBusy} onToggle={toggle} />;
+  };
+  // Beim ersten Öffnen den echten Shop-Namen übernehmen, solange der Name
+  // noch der aus der Adresse ist.
+  const rememberName = useCallback((meta) => {
+    if (!meta?.seller || !meta.sellerName) return;
+    const s = sellers.find((x) => x.kind === 'yupoo' && x.host === `${meta.seller}.x.yupoo.com`);
+    if (s && s.name === meta.seller && meta.sellerName !== s.name) saveSeller({ ...s, name: String(meta.sellerName).slice(0, 120) }).catch(() => {});
+  }, [sellers, saveSeller]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -123,10 +163,12 @@ export default function App() {
 
   if (status === 'error') return <ServerDown error={error} onRetry={reload} />;
 
-  const counts = { wardrobe: wardrobe.length, history: history.length };
+  const wishCount = history.filter((h) => wishStatus(h) === 'wunsch').length;
+  const counts = { wardrobe: wardrobe.length, wishlist: wishCount, sellers: sellers.length, newDrops: drops.filter((d) => !d.seenAt).length };
   const menuItems = [
     { route: 'garderobe', label: 'Garderobe', count: wardrobe.length },
-    { route: 'verlauf', label: 'Verlauf', count: history.length },
+    { route: 'wunschliste', label: 'Wunschliste', count: wishCount },
+    { route: 'seller', label: 'Seller', count: sellers.length },
     { route: 'steckbrief', label: 'Steckbrief' },
     { route: 'papierkorb', label: 'Papierkorb', count: trash.length },
     { route: 'einstellungen', label: 'Einstellungen' },
@@ -139,7 +181,8 @@ export default function App() {
       {status === 'loading' ? <Loading /> : (
         <>
           {route === 'garderobe' && <WardrobeView onAdd={() => openAdd([])} />}
-          {route === 'verlauf' && <HistoryView onAdd={() => openAdd([])} onAdded={onAdded} />}
+          {route === 'wunschliste' && <WishlistView onAdd={() => openAdd([])} onAdded={onAdded} onNavigate={navigate} onOpenAlbum={openCanvas} />}
+          {route === 'seller' && <SellerView onOpen={openSeller} onOpenAlbum={openCanvas} />}
           {route === 'steckbrief' && <ProfileView />}
           {route === 'papierkorb' && <TrashView />}
           {route === 'einstellungen' && <SettingsView />}
@@ -159,6 +202,7 @@ export default function App() {
           />
         )}
         {chatOpen && <ChatPanel key="chat" onClose={() => setChatOpen(false)} />}
+        {canvas && <BrowserCanvas key={canvas.key} target={canvas} onClose={closeCanvas} onPage={rememberName} renderStar={renderStar} />}
       </AnimatePresence>
     </>
   );

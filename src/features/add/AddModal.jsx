@@ -1,6 +1,6 @@
 // „Neues Teil“: ein Ablauf für alles. Screenshots ablegen oder einfügen, die
 // KI liest Produktdaten und Tabelle aus, das Urteil erscheint live. Danach
-// „Merken“ (Verlauf) oder „Gekauft“ (Garderobe). Ohne KI geht alles von Hand.
+// „Auf die Wunschliste“ oder „Gekauft“ (Garderobe). Ohne KI geht alles von Hand.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
@@ -225,7 +225,7 @@ export default function AddModal({ initialFiles = [], onClose, onOpenSettings, o
   ) : (
     <>
       <button type="button" className="btn mr-auto" onClick={close}>Abbrechen</button>
-      <button type="button" className="btn" disabled={!canSave} onClick={remember}>Merken</button>
+      <button type="button" className="btn" disabled={!canSave} onClick={remember}>Auf die Wunschliste</button>
       <button type="button" className="btn btn-accent btn-dot" disabled={!canSave} onClick={() => { setBuySize(verdict?.recommended ?? ''); setBuying(true); }}>Gekauft: in Garderobe</button>
     </>
   );

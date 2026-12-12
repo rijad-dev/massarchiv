@@ -47,6 +47,27 @@ describe('callModel', () => {
     expect(f.calls[0].init.headers.Authorization).toBe('Bearer k');
   });
 
+  it('gibt OpenAI die Bildschärfe pro Bild mit', async () => {
+    const f = fakeFetch({ json: { choices: [{ message: { content: '{}' } }] } });
+    await callModel({ settings: { provider: 'openai', apiKey: 'k' }, system: 's', messages: [{ role: 'user', content: 'u' }], images: [{ ...img, detail: 'high' }, { ...img, detail: 'low' }, img], fetchImpl: f });
+    const parts = f.calls[0].body.messages[1].content.filter((p) => p.type === 'image_url');
+    expect(parts.map((p) => p.image_url.detail)).toEqual(['high', 'low', undefined]);
+  });
+
+  it('bittet OpenAI um wenig Denkaufwand und lässt beides weg, was das Modell ablehnt', async () => {
+    const f = fakeFetch(
+      { status: 400, text: "Unsupported parameter: 'reasoning_effort' is not supported with this model." },
+      { status: 400, text: 'Unsupported value: temperature does not support 0' },
+      { json: { choices: [{ message: { content: '{"ok":true}' } }] } },
+    );
+    const r = await callModel({ settings: { provider: 'openai', apiKey: 'k' }, system: 's', messages: [{ role: 'user', content: 'u' }], temperature: 0, effort: 'low', fetchImpl: f });
+    expect(r.text).toBe('{"ok":true}');
+    expect(f.calls[0].body.reasoning_effort).toBe('low');
+    expect(f.calls[1].body.reasoning_effort).toBeUndefined();
+    expect(f.calls[1].body.temperature).toBe(0);
+    expect(f.calls[2].body.temperature).toBeUndefined();
+  });
+
   it('schickt den Gemini-Key im Header statt in der URL', async () => {
     const f = fakeFetch({ json: { candidates: [{ content: { parts: [{ text: '{}' }] } }] } });
     await callModel({ settings: { provider: 'gemini', apiKey: 'geheim' }, system: 's', messages: [{ role: 'user', content: 'u' }], fetchImpl: f });

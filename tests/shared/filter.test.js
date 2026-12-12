@@ -25,6 +25,12 @@ describe('Suche', () => {
     expect(matchesQuery('stussy jacke', [item.brand, item.name])).toBe(false);
     expect(matchesQuery('  ', [item.brand])).toBe(true);
   });
+
+  it('findet auch mit ae, oe und ue statt Umlaut', () => {
+    expect(matchesQuery('groessen', ['Größen fallen klein'])).toBe(true);
+    expect(matchesQuery('stuessy', ['Stüssy'])).toBe(true);
+    expect(matchesQuery('muenchen', ['München'])).toBe(true);
+  });
 });
 
 describe('Tabs und Prüf-Warteschlange', () => {

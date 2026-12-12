@@ -80,7 +80,10 @@ function modelFor(settings, vision) {
 
 const PROVIDER_LABEL = { anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini', ollama: 'Ollama' };
 
-export async function callModel({ settings = {}, system, messages = [], images = [], json = null, temperature, vision = false, fetchImpl, signal }) {
+// effort: 'low' bittet Modelle mit Denkschritten (OpenAI) um wenig Aufwand;
+// das spart beim Auslesen Zeit und Kosten. images[i].detail ('low'/'high')
+// steuert bei OpenAI die Bildschärfe und damit die Token-Kosten.
+export async function callModel({ settings = {}, system, messages = [], images = [], json = null, temperature, effort, vision = false, fetchImpl, signal }) {
   const provider = settings.provider;
   if (!provider || !PROVIDER_LABEL[provider]) throw new LlmError('Kein KI-Anbieter eingerichtet. Bitte in den Einstellungen wählen.', 400);
   if (provider !== 'ollama' && !settings.apiKey) throw new LlmError(`Für ${PROVIDER_LABEL[provider]} fehlt der API-Key in den Einstellungen.`, 400);
@@ -108,25 +111,30 @@ export async function callModel({ settings = {}, system, messages = [], images =
     if (images.length && last >= 0) {
       msgs[last] = { role: 'user', content: [
         { type: 'text', text: msgs[last].content },
-        ...images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mimeType};base64,${i.data}` } })),
+        ...images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mimeType};base64,${i.data}`, ...(i.detail ? { detail: i.detail } : {}) } })),
       ] };
     }
     const body = { model, messages: [{ role: 'system', content: system }, ...msgs] };
     if (json) body.response_format = { type: 'json_schema', json_schema: { name: 'antwort', schema: json, strict: false } };
     if (temperature !== undefined) body.temperature = temperature;
+    if (effort) body.reasoning_effort = effort;
     const headers = { Authorization: `Bearer ${settings.apiKey}` };
     const send = (b) => postJson(fetchImpl ?? fetch, `${base}/chat/completions`, headers, b, { signal, ms: CLOUD_TIMEOUT_MS, label });
-    let data;
-    try {
-      data = await send(body);
-    } catch (error) {
-      // Manche Modelle erlauben nur ihre Standard-Temperatur.
-      if (error.status !== 400 || !/temperature/i.test(error.message) || body.temperature === undefined) throw error;
-      const rest = { ...body };
-      delete rest.temperature;
-      data = await send(rest);
+    // Manche Modelle erlauben nur ihre Standard-Temperatur, andere kennen
+    // keinen Denkaufwand: Was abgelehnt wird, fällt weg, dann neuer Versuch.
+    const optional = { temperature: /temperature/i, reasoning_effort: /reasoning/i };
+    let current = body;
+    for (;;) {
+      try {
+        const data = await send(current);
+        return { text: data.choices?.[0]?.message?.content ?? '' };
+      } catch (error) {
+        const drop = error.status === 400 && Object.keys(optional).find((k) => current[k] !== undefined && optional[k].test(error.message));
+        if (!drop) throw error;
+        current = { ...current };
+        delete current[drop];
+      }
     }
-    return { text: data.choices?.[0]?.message?.content ?? '' };
   }
 
   if (provider === 'gemini') {

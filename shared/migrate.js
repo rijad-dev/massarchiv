@@ -18,7 +18,7 @@ export const SCHEMA_VERSION = 2;
 
 const nowIso = () => new Date().toISOString();
 
-// Kurzfassung eines Urteils zum Speichern im Verlauf. Das volle Urteil lässt
+// Kurzfassung eines Urteils zum Speichern auf der Wunschliste. Das volle Urteil lässt
 // sich jederzeit neu berechnen.
 export function compactCheck(verdict, at = nowIso()) {
   const rec = verdict.sizes?.find((s) => s.size === verdict.recommended);

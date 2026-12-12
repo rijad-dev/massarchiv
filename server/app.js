@@ -36,13 +36,21 @@ export function createApp({ config, store, getPort = () => config.port, extraRou
     return next(err);
   });
 
+  // Die Startseite nie aus dem Speicher nehmen, ohne nachzufragen: sonst lädt
+  // der Browser nach einem Update das alte Bundle. Dateien mit Hash im Namen
+  // (Vite-Build) ändern sich nie und dürfen lange bleiben.
   const distIndex = path.join(config.distDir, 'index.html');
-  app.use(express.static(config.distDir));
+  app.use(express.static(config.distDir, {
+    setHeaders(res, file) {
+      if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (/[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  }));
   app.get('*', (req, res) => {
     if (!fs.existsSync(distIndex)) {
       return res.status(503).send('<h1>Maßarchiv</h1><p>Frontend-Build fehlt. Bitte einmal <code>npm run build</code> ausführen.</p>');
     }
-    return res.sendFile(distIndex);
+    return res.sendFile(distIndex, { headers: { 'Cache-Control': 'no-cache' } });
   });
   return app;
 }

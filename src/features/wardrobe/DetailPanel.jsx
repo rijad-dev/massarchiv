@@ -2,10 +2,11 @@
 // Kein Speichern-Knopf: Änderungen speichern sich nach kurzer Pause selbst,
 // mit „Rückgängig“ im Toast.
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, Ruler, Shirt, Table2, NotebookPen, Images, Trash2, Plus } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
+import { useAutosave } from '../../app/useAutosave.js';
 import { Accordion, FitChip } from '../../ui/parts.jsx';
 import { FitRegions, ChartTable } from './FitParts.jsx';
 import { GarmentPlaceholder } from './GarmentCard.jsx';
@@ -19,7 +20,8 @@ import { parseTableText } from '../../../shared/tablepaste.js';
 import { cm, hostOf } from '../../lib/format.js';
 import { prepareImage, uploadImage } from '../../lib/images.js';
 
-const SAVE_DELAY = 650;
+// Leitet die Gesamt-Passform aus der Rückmeldung pro Stelle ab.
+const withFit = (g) => (g.feedback ? { ...g, fit: deriveOverallFit(g.feedback, g.category) } : g);
 
 function Stat({ label, value, sub }) {
   return (
@@ -33,57 +35,12 @@ function Stat({ label, value, sub }) {
 
 export default function DetailPanel({ garment, onClose }) {
   const { saveGarment, trashGarment, wardrobe } = useArchive();
-  const [local, setLocal] = useState(garment);
+  const persist = useCallback((next, undoFrom) => saveGarment(next, { undoFrom }), [saveGarment]);
+  const { local, update, cancelPending } = useAutosave(garment, persist, { derive: withFit });
   const [openSection, setOpenSection] = useState('fit');
   const [imageIndex, setImageIndex] = useState(0);
   const [pasteText, setPasteText] = useState('');
   const [newLink, setNewLink] = useState('');
-  const [pending, setPending] = useState(false);
-  const [syncedAt, setSyncedAt] = useState(garment.updatedAt);
-  const timer = useRef(null);
-  const queued = useRef(null);
-  const undoBase = useRef(null);
-
-  // Von außen geänderte Daten übernehmen (Rückgängig, zweites Fenster), außer
-  // der Nutzer hat gerade ungespeicherte Änderungen. Das Panel ist per ID
-  // verschlüsselt, ein anderes Teil bekommt also ein frisches Panel.
-  if (!pending && garment.updatedAt !== syncedAt) {
-    setSyncedAt(garment.updatedAt);
-    setLocal(garment);
-  }
-
-  const save = async (next) => {
-    try {
-      const saved = await saveGarment(next, { undoFrom: undoBase.current });
-      setSyncedAt(saved.updatedAt);
-    } catch { /* Toast kommt aus saveGarment */ }
-    if (!timer.current) setPending(false);
-  };
-
-  // Beim Schließen nichts verlieren: eine noch wartende Änderung sofort speichern.
-  useEffect(() => () => {
-    clearTimeout(timer.current);
-    timer.current = null;
-    const next = queued.current;
-    queued.current = null;
-    if (next) saveGarment(next, { undoFrom: undoBase.current }).catch(() => {});
-  }, [saveGarment]);
-
-  const update = (changes) => {
-    const next = { ...local, ...changes };
-    if (next.feedback) next.fit = deriveOverallFit(next.feedback, next.category);
-    // Rückgängig führt auf den Stand vor der ganzen Tipp-Serie zurück.
-    if (!timer.current) undoBase.current = local;
-    setLocal(next);
-    setPending(true);
-    queued.current = next;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      queued.current = null;
-      save(next);
-    }, SAVE_DELAY);
-  };
 
   const images = local.images ?? [];
   const cover = images[imageIndex]?.url ?? coverImage(local);
@@ -296,7 +253,7 @@ export default function DetailPanel({ garment, onClose }) {
       </Accordion>
 
       <div className="mt-6 border-t border-line pt-4">
-        <button type="button" className="btn btn-ghost btn-sm text-tight" onClick={() => { trashGarment(local); onClose(); }}>
+        <button type="button" className="btn btn-ghost btn-sm text-tight" onClick={() => { cancelPending(); trashGarment(local); onClose(); }}>
           <Trash2 size={15} strokeWidth={1.5} /> In den Papierkorb
         </button>
       </div>

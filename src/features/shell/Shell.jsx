@@ -7,7 +7,8 @@ import { useScrollState, scrollToTop } from '../../app/scroll.js';
 
 const NAV = [
   { route: 'garderobe', label: 'Garderobe', countKey: 'wardrobe' },
-  { route: 'verlauf', label: 'Verlauf', countKey: 'history' },
+  { route: 'wunschliste', label: 'Wunschliste', countKey: 'wishlist' },
+  { route: 'seller', label: 'Seller', countKey: 'sellers', dotKey: 'newDrops' },
 ];
 
 function Wordmark({ onClick }) {
@@ -39,6 +40,9 @@ export function NavPills({ route, onNavigate, counts }) {
             <span className="relative">
               {item.label}
               <sup className="t-mono ml-0.5 text-[10px] opacity-70">{counts[item.countKey] ?? 0}</sup>
+              {item.dotKey && counts[item.dotKey] > 0 && (
+                <span className="ml-1 inline-block h-[7px] w-[7px] -translate-y-[5px] rounded-full bg-accent ring-2 ring-surface" role="img" aria-label={`${counts[item.dotKey]} neue Drops`} />
+              )}
             </span>
           </button>
         );

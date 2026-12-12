@@ -18,6 +18,8 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS app_settings (id TEXT PRIMARY KEY, data TEXT);
   CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, updatedAt TEXT, data TEXT);
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+  CREATE TABLE IF NOT EXISTS sellers (id TEXT PRIMARY KEY, data TEXT);
+  CREATE TABLE IF NOT EXISTS drops (id TEXT PRIMARY KEY, sellerId TEXT, albumId TEXT, seenAt TEXT, data TEXT);
 `;
 
 function parseRows(rows, label, extra) {
@@ -91,7 +93,8 @@ export async function openStore(dbPath) {
     },
     async deleteGarment(id) { await db.run('DELETE FROM wardrobe WHERE id = ?', id); changed(); return { id }; },
 
-    async getHistory() { return parseRows(await db.all('SELECT data FROM history ORDER BY date DESC'), 'Verlauf'); },
+    async getHistory() { return parseRows(await db.all('SELECT data FROM history ORDER BY date DESC'), 'Wunschliste'); },
+    async getHistoryEntry(id) { return parseOne(await db.get('SELECT data FROM history WHERE id = ?', id)); },
     async saveHistoryEntry(e) {
       await db.run('INSERT OR REPLACE INTO history (id, date, data) VALUES (?, ?, ?)', e.id, e.date, JSON.stringify(e));
       changed();
@@ -99,10 +102,41 @@ export async function openStore(dbPath) {
     },
     async deleteHistoryEntry(id) { await db.run('DELETE FROM history WHERE id = ?', id); changed(); return { id }; },
     async clearHistory() { await db.run('DELETE FROM history'); changed(); return { cleared: true }; },
-    async pruneHistory(limit = 200) {
-      const r = await db.run('DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY date DESC LIMIT ?)', limit);
-      return { deleted: r.changes || 0 };
+
+    async getSellers() { return parseRows(await db.all('SELECT data FROM sellers'), 'Seller'); },
+    async getSeller(id) { return parseOne(await db.get('SELECT data FROM sellers WHERE id = ?', id)); },
+    async saveSeller(seller) {
+      await db.run('INSERT OR REPLACE INTO sellers (id, data) VALUES (?, ?)', seller.id, JSON.stringify(seller));
+      changed();
+      return seller;
     },
+    async saveSellers(list) {
+      await tx(async () => {
+        for (const seller of list) await db.run('INSERT OR REPLACE INTO sellers (id, data) VALUES (?, ?)', seller.id, JSON.stringify(seller));
+      });
+      changed();
+      return list;
+    },
+    async deleteSeller(id) { await db.run('DELETE FROM sellers WHERE id = ?', id); changed(); return { id }; },
+
+    // Neue Alben der Favoriten. Ein Album wird nie doppelt gemeldet (INSERT OR IGNORE).
+    async getDrops() {
+      return parseRows(await db.all('SELECT seenAt, data FROM drops ORDER BY CAST(albumId AS INTEGER) DESC'), 'Drops', (r) => ({ seenAt: r.seenAt ?? null }));
+    },
+    async saveDrops(list) {
+      await tx(async () => {
+        for (const d of list) await db.run('INSERT OR IGNORE INTO drops (id, sellerId, albumId, seenAt, data) VALUES (?, ?, ?, NULL, ?)', d.id, d.sellerId, d.albumId, JSON.stringify(d));
+      });
+      return list;
+    },
+    async markDropsSeen({ ids, sellerId, at }) {
+      if (Array.isArray(ids) && ids.length) {
+        await tx(async () => { for (const id of ids) await db.run('UPDATE drops SET seenAt = ? WHERE id = ? AND seenAt IS NULL', at, id); });
+      } else if (sellerId) {
+        await db.run('UPDATE drops SET seenAt = ? WHERE sellerId = ? AND seenAt IS NULL', at, sellerId);
+      }
+    },
+    async deleteDropsOf(sellerId) { await db.run('DELETE FROM drops WHERE sellerId = ?', sellerId); },
 
     async getProfile() { return parseOne(await db.get("SELECT data FROM profile WHERE id = 'me'")); },
     async saveProfile(p) {
@@ -179,10 +213,14 @@ export async function openStore(dbPath) {
     },
     async setMeta(key, value) { await db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, String(value)); },
 
-    // Ersetzt Garderobe, Verlauf und Papierkorb in einer Transaktion
+    // Ersetzt Garderobe, Wunschliste, Papierkorb und Seller in einer Transaktion
     // (Migration und Backup-Import). Alles oder nichts.
-    async replaceAll({ wardrobe, history, trash }) {
+    async replaceAll({ wardrobe, history, trash, sellers }) {
       await tx(async () => {
+        if (sellers) {
+          await db.run('DELETE FROM sellers');
+          for (const s of sellers) await db.run('INSERT INTO sellers (id, data) VALUES (?, ?)', s.id, JSON.stringify(s));
+        }
         if (wardrobe) {
           await db.run('DELETE FROM wardrobe');
           for (const g of wardrobe) await db.run('INSERT INTO wardrobe (id, data) VALUES (?, ?)', g.id, JSON.stringify(g));

@@ -47,3 +47,35 @@ export function parseTableText(text, { category } = {}) {
   if (!values.some((row) => row.some((v) => parseMeasureValue(v)))) return null;
   return normalizeChart({ sizes, columns: names.map((name) => ({ name })), values }, { category });
 }
+
+// Größentabellen stehen in Albumtexten oft mitten im übrigen Text, Spalten nur
+// durch ein Leerzeichen getrennt („M 110 70 50“). Gesucht wird ein Block aus
+// Kopfzeile und mindestens zwei Zeilen gleicher Breite, in denen alles außer
+// der ersten Spalte Zahlen sind. Der größte brauchbare Block gewinnt.
+const CELL_NUMBER = /^\d{1,3}([.,]\d)?(-\d{1,3}([.,]\d)?)?$/;
+const words = (line) => line.split(/\s+/).filter(Boolean);
+
+function usableChart(chart) {
+  if (!chart || chart.sizes.length < 2 || !chart.columns.some((c) => c.axis)) return false;
+  const cells = chart.values.flat();
+  return cells.filter((v) => /\d/.test(String(v))).length / Math.max(cells.length, 1) >= 0.6;
+}
+
+export function findTableInText(text, { category } = {}) {
+  const lines = String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let best = null;
+  for (let i = 0; i < lines.length; i++) {
+    const head = words(lines[i]);
+    if (head.length < 2) continue;
+    const rows = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      const cells = words(lines[j]);
+      if (cells.length !== head.length || cells.slice(1).some((c) => !CELL_NUMBER.test(c))) break;
+      rows.push(cells);
+    }
+    if (rows.length < 2) continue;
+    const chart = parseTableText([head, ...rows].map((r) => r.join('\t')).join('\n'), { category });
+    if (usableChart(chart) && (!best || chart.sizes.length > best.sizes.length)) best = chart;
+  }
+  return best;
+}
