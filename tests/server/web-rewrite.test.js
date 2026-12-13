@@ -106,3 +106,66 @@ describe('Stylesheets von Yupoo', () => {
     expect(out).not.toContain('evil.example');
   });
 });
+
+describe('Bilder später laden', () => {
+  it('lädt die ersten acht Bilder sofort, den Rest erst beim Scrollen', () => {
+    const imgs = Array.from({ length: 12 }, (_, i) => `<img src="https://photo.yupoo.com/nordlicht/${String(i).padStart(10, 'a')}/small.jpg" loading="lazy">`).join('');
+    const out = rewritePage(`<html><head></head><body>${imgs}</body></html>`, { pageUrl: 'https://nordlicht.x.yupoo.com/albums' });
+    const $ = cheerio.load(out.html);
+    const loading = $('img').toArray().map((el) => $(el).attr('loading') ?? 'sofort');
+    expect(loading).toEqual([...Array(8).fill('sofort'), ...Array(4).fill('lazy')]);
+    expect($('img').toArray().every((el) => $(el).attr('decoding') === 'async')).toBe(true);
+  });
+});
+
+describe('Schlüssel in umgeschriebenen Seiten', () => {
+  it('hängt den Schlüssel an Links, Fotos, Gestaltung und Suche', () => {
+    const KEY = '0123456789abcdef0123456789abcdef';
+    const html = '<html><head><link rel="stylesheet" href="https://s.yupoo.com/w/a.css"></head><body>'
+      + '<a href="/albums/1?uid=1">A</a><img src="https://photo.yupoo.com/nordlicht/aaaaaaaaaa/small.jpg">'
+      + '<div style="background:url(https://photo.yupoo.com/nordlicht/bbbbbbbbbb/small.jpg)"></div>'
+      + '<form action="/search/album"><input name="q"></form></body></html>';
+    const out = rewritePage(html, { pageUrl: 'https://nordlicht.x.yupoo.com/albums', key: KEY });
+    const $ = cheerio.load(out.html);
+    expect($('a').attr('href')).toBe(`/y/nordlicht/albums/1?uid=1&k=${KEY}`);
+    expect($('img').attr('src')).toMatch(new RegExp(`&k=${KEY}$`));
+    expect($('link').attr('href')).toMatch(new RegExp(`&k=${KEY}$`));
+    expect($('div').attr('style')).toContain(`&k=${KEY}`);
+    expect($('form input[name="k"]').attr('value')).toBe(KEY);
+    expect(rewriteCss('.a{background:url(/x.png)}', 'https://s.yupoo.com/w/a.css', KEY)).toContain(`&k=${KEY}`);
+  });
+});
+
+describe('Fotos öffnen in der Leinwand', () => {
+  const out = rewritePage(fixture('album.html'), { pageUrl: 'https://nordlicht.x.yupoo.com/albums/812345670?uid=1' });
+  const $ = cheerio.load(out.html);
+
+  it('markiert die Albumfotos zum Öffnen, ohne Videos und ohne Doppelte', () => {
+    const marked = $('img[data-ma-photo]').toArray().map((el) => $(el).attr('data-ma-photo'));
+    expect(marked).toEqual(['0', '1', '2', '0']);
+    expect($('.image__imagewrap[data-type="video"] img').attr('data-ma-photo')).toBeUndefined();
+  });
+
+  it('meldet die Fotos in großer Fassung an die App', () => {
+    expect(out.meta.photos).toEqual([
+      'https://photo.yupoo.com/nordlicht/3f9a1c7d2b/big.jpg',
+      'https://photo.yupoo.com/nordlicht/c3c3c3c3c3/big.jpg',
+      'https://photo.yupoo.com/nordlicht/e5e5e5e5e5/big.jpg',
+    ]);
+  });
+
+  it('meldet auf Listen keine Fotos', () => {
+    const list = rewritePage(fixture('seller-albums.html'), { pageUrl: 'https://nordlicht.x.yupoo.com/albums' });
+    expect(list.meta.photos).toEqual([]);
+  });
+
+  it('lässt nur die ersten acht Bilder gestaffelt einschweben und zeigt Fotos als vergrößerbar', () => {
+    const many = `<html><head></head><body>${'<img src="https://photo.yupoo.com/nordlicht/aaaaaaaaaa/small.jpg">'.repeat(10)}</body></html>`;
+    const page = cheerio.load(rewritePage(many, { pageUrl: 'https://nordlicht.x.yupoo.com/albums' }).html);
+    const order = page('img').toArray().map((el) => page(el).attr('data-ma-in'));
+    expect(order).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', undefined, undefined]);
+    const css = $('head style').text();
+    expect(css).toMatch(/\[data-ma-photo\][^{]*\{[^}]*cursor:\s*zoom-in/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*no-preference/);
+  });
+});

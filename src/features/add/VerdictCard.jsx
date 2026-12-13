@@ -18,7 +18,7 @@ export default function VerdictCard({ verdict, onPickSize, pickedSize }) {
   if (!verdict.hasBasis) {
     return (
       <section className="rounded-card border border-line bg-canvas p-5" aria-live="polite">
-        <div className="t-label mb-2 text-ink-3">[ Urteil ]</div>
+        <div className="t-label mb-2 text-ink-3">Urteil</div>
         <div className="t-h3">Keine Einschätzung</div>
         <p className="mt-1 max-w-[60ch] text-[15px] text-ink-2">{verdict.reason}</p>
       </section>
@@ -29,7 +29,7 @@ export default function VerdictCard({ verdict, onPickSize, pickedSize }) {
   return (
     <section className="rounded-card border border-line p-5" aria-live="polite">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="t-label text-ink-3">[ Urteil ] berechnet aus deiner Garderobe</span>
+        <span className="t-label text-ink-3">Urteil, berechnet aus deiner Garderobe</span>
         <FitChip group={CONF_GROUP[verdict.confidence]} label={`Sicherheit ${verdict.confidence}`} />
       </div>
       <motion.div key={verdict.recommended} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }} className="flex items-baseline gap-4">
@@ -48,7 +48,7 @@ export default function VerdictCard({ verdict, onPickSize, pickedSize }) {
             key={s.size}
             type="button"
             onClick={onPickSize ? () => onPickSize(s.size) : undefined}
-            className={`flex w-full flex-wrap items-center gap-2 border-b border-line py-2.5 text-left ${onPickSize ? 'hover:bg-canvas' : 'cursor-default'} ${pickedSize === s.size ? 'bg-accent-tint' : ''}`}
+            className={`flex w-full flex-wrap items-center gap-2 border-b border-line px-2 py-2.5 text-left ${onPickSize ? 'hover:bg-canvas' : 'cursor-default'} ${pickedSize === s.size ? 'bg-canvas shadow-[inset_3px_0_0_var(--ink)]' : ''}`}
           >
             <span className="t-mono w-14 shrink-0 text-[14px]">{s.size}</span>
             <FitChip group={VERDICT_GROUP[s.verdict]} label={verdictWord(s.verdict)} />

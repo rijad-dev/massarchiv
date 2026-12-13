@@ -4,7 +4,6 @@
 
 import React from 'react';
 import { motion } from 'motion/react';
-import { BracketLabel } from '../../ui/parts.jsx';
 import { useWebOrigin, photoUrl } from '../../lib/web.js';
 import { formatPrice } from '../../../shared/yupoo.js';
 import { ago, clockTime } from '../../lib/format.js';
@@ -18,7 +17,7 @@ function statusOf(seller, unseen) {
   return unseen ? `geprüft ${ago(w.checkedAt)}` : `nichts Neues · geprüft ${ago(w.checkedAt)}`;
 }
 
-function Tile({ seller, drops, index, origin, onOpenSeller, onOpenAlbum, onSeen }) {
+function Tile({ seller, drops, index, origin, webKey, onOpenSeller, onOpenAlbum, onSeen }) {
   const unseen = drops.filter((d) => !d.seenAt).length;
   const shown = [...drops].sort((a, b) => Number(Boolean(a.seenAt)) - Number(Boolean(b.seenAt))).slice(0, 4);
   return (
@@ -41,12 +40,12 @@ function Tile({ seller, drops, index, origin, onOpenSeller, onOpenAlbum, onSeen 
             <button
               key={d.id}
               type="button"
-              className="group relative aspect-square overflow-hidden rounded-lg bg-tile"
+              className="group relative aspect-square overflow-hidden rounded-lg bg-surface"
               onClick={(e) => { onSeen({ ids: [d.id] }); onOpenAlbum(d.url, e.currentTarget.getBoundingClientRect()); }}
               aria-label={`${d.title || 'Album'} öffnen${d.seenAt ? '' : ', neu'}`}
               title={d.title}
             >
-              {d.cover && origin && <img src={photoUrl(origin, d.cover)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />}
+              {d.cover && origin && <img src={photoUrl(origin, d.cover, webKey)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />}
               {!d.seenAt && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" aria-hidden />}
               {d.price && <span className="t-mono absolute inset-x-0 bottom-0 bg-[rgba(255,255,255,0.88)] px-1 text-[10px] leading-4">{formatPrice(d.price)}</span>}
             </button>
@@ -63,7 +62,7 @@ function Tile({ seller, drops, index, origin, onOpenSeller, onOpenAlbum, onSeen 
 }
 
 export default function Hotbar({ sellers, drops, onOpenSeller, onOpenAlbum, onSeen, onCheck }) {
-  const { origin } = useWebOrigin();
+  const { origin, key } = useWebOrigin();
   const favorites = sellers.filter((s) => s.favorite && s.kind === 'yupoo');
   const tiles = favorites
     .map((seller) => ({ seller, drops: drops.filter((d) => d.sellerId === seller.id) }))
@@ -71,8 +70,8 @@ export default function Hotbar({ sellers, drops, onOpenSeller, onOpenAlbum, onSe
 
   return (
     <section className="mb-10" aria-label="Favoriten und neue Drops">
-      <div className="mb-3 flex items-end justify-between gap-3 border-b border-line pb-3">
-        <BracketLabel index="F">Favoriten · neue Drops</BracketLabel>
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h2 className="t-h3">Favoriten und neue Drops</h2>
         {favorites.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={onCheck}>Jetzt prüfen</button>}
       </div>
       {favorites.length === 0 ? (
@@ -80,7 +79,7 @@ export default function Hotbar({ sellers, drops, onOpenSeller, onOpenAlbum, onSe
       ) : (
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 xl:grid-cols-5">
           {tiles.map(({ seller, drops: own }, i) => (
-            <Tile key={seller.id} seller={seller} drops={own} index={i} origin={origin} onOpenSeller={onOpenSeller} onOpenAlbum={onOpenAlbum} onSeen={onSeen} />
+            <Tile key={seller.id} seller={seller} drops={own} index={i} origin={origin} webKey={key} onOpenSeller={onOpenSeller} onOpenAlbum={onOpenAlbum} onSeen={onSeen} />
           ))}
         </div>
       )}

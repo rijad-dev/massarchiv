@@ -1,5 +1,7 @@
-// Karte im Raster: Bild auf grauer Kachel, Passform-Badge, Name, Marke,
-// Größe und Leitmaß. Neue Teile pulsieren kurz in Blau.
+// Karte im Raster: Bild auf weißer Fläche (Freisteller verschmelzen mit der
+// Karte), Passform-Badge, dann drei Zeilen fester Höhe: Name, Marke und Größe,
+// Leitmaß. So schließen alle Karten einer Reihe bündig ab.
+// Ausgewählt: schwarzer Rahmen. Neu hinzugefügt: blauer Rahmen mit „Neu“.
 
 import React, { forwardRef } from 'react';
 import { motion } from 'motion/react';
@@ -23,34 +25,41 @@ export function GarmentPlaceholder({ garment, compact = false }) {
   );
 }
 
-const GarmentCard = forwardRef(function GarmentCard({ garment, selected, highlight, onSelect, index = 0, badge, meta, busy = false }, ref) {
+const RING = {
+  selected: '0 0 0 2px var(--ink)',
+  highlight: '0 0 0 2px var(--accent)',
+  none: '0 0 0 0 rgba(0,0,0,0)',
+};
+
+const GarmentCard = forwardRef(function GarmentCard({ garment, selected, highlight, onSelect, index = 0, badge, meta, busy = false, actions = null }, ref) {
   const fit = badge ?? fitBadge(garment);
   const img = coverImage(garment);
   const review = meta === undefined && needsReview(garment).length > 0;
+  const ring = selected ? RING.selected : highlight ? RING.highlight : RING.none;
   return (
     <motion.article
       ref={ref}
       layout
       initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
-      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)', boxShadow: ring }}
       exit={{ opacity: 0, scale: 0.97, filter: 'blur(4px)' }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: Math.min(index, 12) * 0.035 }}
-      className={`group relative cursor-pointer rounded-card border bg-surface p-2.5 transition-colors duration-300 ${selected ? 'border-accent shadow-[0_0_0_1px_var(--accent)]' : 'border-line hover:border-line-strong'}`}
-      style={highlight ? { animation: 'pulse-ring 1.1s ease-out 3' } : undefined}
+      whileHover={{ y: -3 }}
+      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: Math.min(index, 12) * 0.035, boxShadow: { duration: 0.2 }, y: { type: 'spring', stiffness: 380, damping: 30 } }}
+      className="group relative cursor-pointer rounded-card bg-surface p-2.5"
       onClick={() => onSelect(garment.id)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(garment.id); } }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(garment.id); } }}
       tabIndex={0}
       aria-label={[garment.brand, garment.name].filter(Boolean).join(' ') || 'Teil'}
       aria-pressed={selected}
     >
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[9px] bg-tile">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[9px] bg-surface">
         {img ? (
           <img
             src={img}
             alt=""
             loading="lazy"
             draggable={false}
-            className="skew-media h-full w-full object-contain p-5 mix-blend-multiply transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+            className="skew-media h-full w-full object-contain p-5 transition-transform duration-700 ease-out group-hover:scale-[1.035]"
           />
         ) : (
           <GarmentPlaceholder garment={garment} />
@@ -58,15 +67,20 @@ const GarmentCard = forwardRef(function GarmentCard({ garment, selected, highlig
         {busy && <div className="skeleton absolute inset-0 rounded-none opacity-70" aria-hidden />}
         {/* Weißer Grund unter dem getönten Chip: lesbar auch auf Fotos. */}
         <span className="absolute left-2.5 top-2.5 rounded-md bg-surface"><FitChip group={fit.group} label={fit.label} /></span>
-        {review && <span className="t-label absolute right-2.5 top-2.5 rounded-md bg-surface px-2 py-1 text-accent">Prüfen</span>}
+        {highlight && !selected && <span className="t-label absolute bottom-2.5 left-2.5 rounded-md bg-accent px-2 py-1 text-white">Neu</span>}
+        {actions ? (
+          <div className="card-actions absolute right-2 top-2 flex gap-1.5">{actions}</div>
+        ) : (
+          review && <span className="t-label absolute right-2.5 top-2.5 rounded-md bg-surface px-2 py-1 text-accent">Prüfen</span>
+        )}
       </div>
       <div className="px-1.5 pb-1 pt-3">
-        <div className="truncate text-[15px] leading-tight">{garment.name || garment.brand || 'Ohne Namen'}</div>
-        <div className="t-mono mt-1.5 flex items-center justify-between gap-3 text-[12px] text-ink-2">
-          <span className="truncate">{garment.brand || ' '}</span>
+        <div className="h-5 truncate text-[15px] leading-5">{garment.name || garment.brand || 'Ohne Namen'}</div>
+        <div className="t-mono mt-1.5 flex h-4 items-center justify-between gap-3 text-[12px] leading-4 text-ink-2">
+          <span className="truncate">{garment.brand}</span>
           <span className="shrink-0">{garment.ownedSize || garment.sizeText || ''}</span>
         </div>
-        <div className="t-mono mt-1 h-4 truncate text-[12px] text-ink-3">{meta ?? leadText(garment)}</div>
+        <div className="t-mono mt-1 h-4 truncate text-[12px] leading-4 text-ink-3">{meta ?? leadText(garment)}</div>
       </div>
     </motion.article>
   );

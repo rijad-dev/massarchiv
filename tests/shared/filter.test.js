@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { foldText, matchesQuery, applyFilters, facets, sanitizeFilters, sortItems, fitGroup, needsReview } from '../../shared/filter.js';
+import { foldText, matchesQuery, applyFilters, facets, sanitizeFilters, sortItems, fitGroup, needsReview, basicFilters, categoryTabs } from '../../shared/filter.js';
 
 const g = (id, over = {}) => ({
   id,
@@ -85,5 +85,27 @@ describe('sortItems', () => {
   it('sortiert alphabetisch ohne „undefined“', () => {
     const items = [g('a1', { brand: 'Zeta' }), g('a2', { brand: undefined, name: 'Anorak' }), g('a3', { brand: 'Alpha' })];
     expect(sortItems(items, 'az').map((x) => x.id)).toEqual(['a3', 'a2', 'a1']);
+  });
+});
+
+describe('Nur Suche, Sortierung und Kategorie', () => {
+  it('lässt alte Filterwerte (Passform, Marke, Größe) außen vor', () => {
+    const stored = { category: 'Shorts', query: 'mesh', sort: 'az', brand: 'Stüssy', size: 'M', tab: 'eng', list: 'wunsch' };
+    expect(basicFilters(stored)).toEqual({ category: 'Shorts', query: 'mesh', sort: 'az' });
+  });
+
+  it('filtert damit nicht mehr nach Marke oder Passform', () => {
+    const items = [g('a1', { brand: 'Stüssy' }), g('a2', { brand: 'Andere', feedback: { brust: -2 } })];
+    const out = applyFilters(items, basicFilters({ brand: 'Stüssy', tab: 'passt', query: '', sort: 'neu', category: '' }));
+    expect(out.map((i) => i.id).sort()).toEqual(['a1', 'a2']);
+  });
+
+  it('baut Kategorie-Tabs in fester Reihenfolge mit Summe unter „Alle“', () => {
+    const counts = new Map([['Shorts', 2], ['T-Shirt', 3]]);
+    expect(categoryTabs(['T-Shirt', 'Hoodie', 'Shorts'], counts)).toEqual([
+      { value: '', label: 'Alle', count: 5 },
+      { value: 'T-Shirt', label: 'T-Shirt', count: 3 },
+      { value: 'Shorts', label: 'Shorts', count: 2 },
+    ]);
   });
 });

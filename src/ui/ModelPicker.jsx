@@ -122,7 +122,7 @@ export default function ModelPicker({ provider, value, onChange, placeholder, re
                 <input className="input h-9 pl-8 text-[14px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Modell suchen…" aria-label="Modell suchen" autoComplete="off" spellCheck={false} autoFocus={finePointer()} />
               </label>
             </div>
-            <ul role="listbox" aria-labelledby={`${id}-l`} className="max-h-[360px] overflow-y-auto overscroll-contain p-1.5" data-lenis-prevent>
+            <ul role="listbox" aria-labelledby={`${id}-l`} className="scroll-soft max-h-[360px] overflow-y-auto overscroll-contain p-1.5" data-lenis-prevent>
               {!list && <li className="skeleton m-2 h-12" aria-hidden />}
               {list && shown.length === 0 && <li className="px-3 py-4 text-[14px] text-ink-3">Kein Modell gefunden.</li>}
               {shown.map((m) => {
@@ -134,9 +134,9 @@ export default function ModelPicker({ provider, value, onChange, placeholder, re
                       type="button"
                       disabled={off}
                       onClick={() => choose(m.id)}
-                      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 rounded-lg px-3 py-2.5 text-left transition-colors ${selected ? 'bg-accent-tint' : 'hover:bg-canvas'} disabled:opacity-45 disabled:hover:bg-transparent`}
+                      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 rounded-lg px-3 py-2.5 text-left transition-colors ${selected ? 'bg-canvas shadow-[inset_2px_0_0_var(--ink)]' : 'hover:bg-canvas'} disabled:opacity-45 disabled:hover:bg-transparent`}
                     >
-                      <span className="t-mono flex items-center gap-2 truncate text-[14px]" translate="no">{selected && <Check size={14} strokeWidth={1.75} className="shrink-0 text-accent" />}{m.id}</span>
+                      <span className="t-mono flex items-center gap-2 truncate text-[14px]" translate="no">{selected && <Check size={14} strokeWidth={1.75} className="shrink-0 text-ink" />}{m.id}</span>
                       <Badge tier={m.tier} />
                       <span className="text-[13px] text-ink-2">{m.note}{m.shutdown && m.tier !== 'abgeschaltet' ? ` Läuft am ${shortDate(`${m.shutdown}T12:00:00Z`)} aus.` : ''}</span>
                       <span className="t-mono self-start text-[12px] text-ink-3">{costText(m)}</span>

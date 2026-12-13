@@ -4,39 +4,67 @@
 //
 // persist(next, undoFrom) muss stabil sein (useCallback) und das gespeicherte
 // Objekt mit updatedAt liefern. derive(next) leitet Felder ab (z. B. fit).
+// reconcile(local, external, previous) darf Neues vom Server in ungespeicherte
+// Änderungen übernehmen und liefert dafür Änderungen oder null.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export function useAutosave(entity, persist, { delay = 650, derive } = {}) {
+export function useAutosave(entity, persist, { delay = 650, derive, reconcile } = {}) {
   const [local, setLocal] = useState(entity);
   const [pending, setPending] = useState(false);
-  const [syncedAt, setSyncedAt] = useState(entity.updatedAt);
+  // Der zuletzt bekannte Stand vom Server.
+  const [synced, setSynced] = useState(entity);
   const timer = useRef(null);
-  const queued = useRef(null);
+  const dirty = useRef(false);
+  const latest = useRef(entity);
   const undoBase = useRef(null);
 
+  useLayoutEffect(() => { latest.current = local; });
+
   // Von außen geänderte Daten übernehmen (Rückgängig, Auslesen im Hintergrund,
-  // zweites Fenster), außer es gibt gerade ungespeicherte Änderungen. Panels
-  // sind per ID verschlüsselt, ein anderes Objekt bekommt also frischen Zustand.
-  if (!pending && entity.updatedAt !== syncedAt) {
-    setSyncedAt(entity.updatedAt);
-    setLocal(entity);
+  // zweites Fenster). Bei ungespeicherten Änderungen gewinnen diese; reconcile
+  // nimmt dann nur Neues hinein, etwa einen Freisteller, der während des
+  // Tippens fertig wurde. Panels sind per ID verschlüsselt, ein anderes Objekt
+  // bekommt also frischen Zustand.
+  if (entity.updatedAt !== synced?.updatedAt) {
+    if (!pending) {
+      setSynced(entity);
+      setLocal(entity);
+    } else if (reconcile) {
+      setSynced(entity);
+      const extra = reconcile(local, entity, synced);
+      if (extra) setLocal(derive ? derive({ ...local, ...extra }) : { ...local, ...extra });
+    }
   }
 
-  const save = async (next) => {
+  const schedule = () => {
+    dirty.current = true;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      dirty.current = false;
+      save();
+    }, delay);
+  };
+
+  // Speichert immer den neuesten lokalen Stand. Kam während des Speicherns
+  // etwas über reconcile dazu, geht gleich noch eine Runde raus.
+  const save = async () => {
+    const sent = latest.current;
     try {
-      const saved = await persist(next, undoBase.current);
-      setSyncedAt(saved?.updatedAt);
+      setSynced(await persist(sent, undoBase.current));
     } catch { /* Meldung kommt aus persist */ }
-    if (!timer.current) setPending(false);
+    if (timer.current) return;
+    if (latest.current !== sent) schedule();
+    else setPending(false);
   };
 
   useEffect(() => () => {
     clearTimeout(timer.current);
     timer.current = null;
-    const next = queued.current;
-    queued.current = null;
-    if (next) persist(next, undoBase.current).catch(() => {});
+    if (!dirty.current) return;
+    dirty.current = false;
+    persist(latest.current, undoBase.current).catch(() => {});
   }, [persist]);
 
   const update = (changes) => {
@@ -45,13 +73,7 @@ export function useAutosave(entity, persist, { delay = 650, derive } = {}) {
     if (!timer.current) undoBase.current = local;
     setLocal(next);
     setPending(true);
-    queued.current = next;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      queued.current = null;
-      save(next);
-    }, delay);
+    schedule();
   };
 
   // Vor Aktionen, die den Eintrag woanders hinschieben (Papierkorb, Kaufen,
@@ -60,7 +82,7 @@ export function useAutosave(entity, persist, { delay = 650, derive } = {}) {
   const cancelPending = () => {
     clearTimeout(timer.current);
     timer.current = null;
-    queued.current = null;
+    dirty.current = false;
     setPending(false);
   };
 

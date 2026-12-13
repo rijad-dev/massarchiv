@@ -3,7 +3,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useArchive } from '../../app/archive.jsx';
-import { DisplayTitle, BracketLabel, Reveal } from '../../ui/parts.jsx';
+import { PageHead, Reveal } from '../../ui/parts.jsx';
 import { CATEGORIES } from '../../../shared/categories.js';
 import { fitWindows } from '../../../shared/fit/model.js';
 import { decisiveRegions, regionAxes, REGION_LABELS, isModeled } from '../../../shared/fit/feedback.js';
@@ -47,13 +47,9 @@ export default function ProfileView() {
   }).filter(Boolean), [wardrobe]);
 
   return (
-    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[calc(var(--header-h)+24px)]">
-      <div className="mb-5 grid grid-cols-2 items-end border-b border-line pb-3">
-        <BracketLabel index="C">Steckbrief</BracketLabel>
-        <div className="t-label text-right text-ink-2">Alles optional</div>
-      </div>
-      <DisplayTitle lines={['Steckbrief']} />
-      <div className="mt-10 grid gap-12 lg:grid-cols-2">
+    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[var(--page-top)]">
+      <PageHead title="Steckbrief" text="Alles hier ist freiwillig. Die Größenrechnung lernt vor allem aus deinen Teilen." />
+      <div className="mt-4 grid gap-12 lg:grid-cols-2">
         <section>
           <h2 className="t-h3 mb-1">Deine Maße</h2>
           <p className="mb-5 max-w-[56ch] text-[15px] text-ink-2">Nur nötig für Shops, die Körpermaße statt Kleidungsmaße angeben. Einmal mit dem Maßband messen reicht.</p>
@@ -69,7 +65,7 @@ export default function ProfileView() {
             <span className="t-label text-ink-2">Längen bei Oberteilen</span>
             <div className="mt-2 grid grid-cols-3 gap-1 rounded-pill border border-line bg-canvas p-1">
               {LENGTH_PREFS.map(([value, label]) => (
-                <button key={value} type="button" onClick={() => commit({ lengthPref: value })} className={`h-9 rounded-md text-[14px] ${(p.lengthPref ?? 'egal') === value ? 'fit-passt' : 'text-ink-2 hover:text-ink'}`}>
+                <button key={value} type="button" onClick={() => commit({ lengthPref: value })} className={`h-9 rounded-md text-[14px] transition-colors ${(p.lengthPref ?? 'egal') === value ? 'bg-ink text-white' : 'text-ink-2 hover:text-ink'}`}>
                   {label}
                 </button>
               ))}
@@ -86,9 +82,9 @@ export default function ProfileView() {
           {windows.length === 0 ? (
             <p className="text-ink-3">Noch keine Fenster. Bewerte ein paar Teile unter „Wie es sitzt“.</p>
           ) : (
-            <ul className="border-b border-line">
+            <ul className="flex flex-col gap-2">
               {windows.map(({ category, region, win }, i) => (
-                <Reveal as="li" key={category} index={i} className="grid grid-cols-[1fr_auto] items-baseline gap-4 border-t border-line py-4">
+                <Reveal as="li" key={category} index={i} className="grid grid-cols-[1fr_auto] items-baseline gap-4 rounded-card bg-surface px-4 py-3.5">
                   <div>
                     <div className="t-h3">{category}</div>
                     <div className="mt-1 text-[13px] text-ink-3">{win.transferred ? 'Geschätzt aus verwandten Kategorien' : `Aus ${plural(win.nSame, 'eigenem Teil', 'eigenen Teilen')}`}</div>

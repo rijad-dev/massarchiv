@@ -16,6 +16,14 @@ function webPortOf(env, port) {
   return port === 0 ? 0 : port + 1;
 }
 
+// Obergrenze des Yupoo-Caches in MB, zwischen 20 MB und 20 GB.
+function cacheMaxBytesOf(env) {
+  const raw = String(env.MASSARCHIV_CACHE_MB ?? '').trim();
+  const mb = raw ? Number(raw) : NaN;
+  const clamped = Number.isFinite(mb) ? Math.min(20_000, Math.max(20, Math.round(mb))) : 400;
+  return clamped * 1024 * 1024;
+}
+
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(env.MASSARCHIV_DATA_DIR || ROOT);
   const parsed = Number(env.MASSARCHIV_PORT ?? env.PORT ?? 4215);
@@ -26,6 +34,7 @@ export function loadConfig(env = process.env) {
     port,
     webPort: webPortOf(env, port),
     cacheDir: path.join(dataDir, 'cache'),
+    cacheMaxBytes: cacheMaxBytesOf(env),
     dbPath: path.join(dataDir, 'wardrobe.db'),
     uploadsDir: path.join(dataDir, 'uploads'),
     uploadsTrashDir: path.join(dataDir, 'uploads-trash'),

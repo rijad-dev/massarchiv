@@ -7,6 +7,7 @@ import { motion } from 'motion/react';
 import { Star, Pencil, Trash2, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { normalizeTags } from '../../../shared/sellers.js';
 import { shortDate } from '../../lib/format.js';
+import { usePrefetchOnHover } from '../../lib/web.js';
 
 export function StarButton({ on, onToggle, label }) {
   return (
@@ -60,6 +61,7 @@ function EditForm({ seller, onSave, onCancel, onDelete }) {
 const SellerRow = forwardRef(function SellerRow({ seller, onOpen, onToggleFavorite, onSave, onDelete }, ref) {
   const [editing, setEditing] = useState(false);
   const inApp = seller.kind === 'yupoo';
+  const prefetch = usePrefetchOnHover(inApp ? seller.url : null);
   const Arrow = inApp ? ArrowRight : ArrowUpRight;
 
   return (
@@ -73,6 +75,7 @@ const SellerRow = forwardRef(function SellerRow({ seller, onOpen, onToggleFavori
       data-seller-row={seller.id}
       className={`dim-item group border-t border-line ${editing ? '' : 'cursor-pointer'}`}
       onClick={(e) => { if (!editing) onOpen(seller, e.currentTarget.getBoundingClientRect()); }}
+      {...prefetch}
     >
       {editing ? (
         <EditForm

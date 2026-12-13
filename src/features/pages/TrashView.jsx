@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { useArchive } from '../../app/archive.jsx';
-import { DisplayTitle, BracketLabel } from '../../ui/parts.jsx';
+import { PageHead } from '../../ui/parts.jsx';
 import { coverImage } from '../wardrobe/garment.js';
 import { shortDate, garmentTitle, plural } from '../../lib/format.js';
 
@@ -15,21 +15,17 @@ export default function TrashView() {
   const [confirm, setConfirm] = useState(null);
 
   return (
-    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[calc(var(--header-h)+24px)]">
-      <div className="mb-5 grid grid-cols-2 items-end border-b border-line pb-3">
-        <BracketLabel index="D">Papierkorb</BracketLabel>
-        <div className="t-label text-right text-ink-2">{plural(trash.length, 'Teil', 'Teile')} · 30 Tage</div>
-      </div>
-      <DisplayTitle lines={['Papierkorb']} />
-      <div className="mt-10">
+    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[var(--page-top)]">
+      <PageHead title="Papierkorb" text={trash.length ? `${plural(trash.length, 'Teil', 'Teile')}. Gelöschte Teile bleiben 30 Tage, dann sind sie weg.` : undefined} />
+      <div>
         {trash.length === 0 ? (
-          <p className="t-h2 max-w-[24ch] border-t border-line pt-8 text-ink-2">Leer. Gelöschte Teile landen hier und bleiben 30 Tage.</p>
+          <p className="t-h2 max-w-[24ch] pt-4 text-ink-2">Leer. Gelöschte Teile landen hier und bleiben 30 Tage.</p>
         ) : (
           <>
-            <ul className="border-b border-line">
+            <ul className="flex flex-col gap-2">
               {trash.map((g) => (
-                <li key={g.id} className="grid grid-cols-[64px_1fr_auto] items-center gap-4 border-t border-line py-3">
-                  <div className="h-16 w-16 overflow-hidden rounded-lg bg-tile">{coverImage(g) && <img src={coverImage(g)} alt="" className="h-full w-full object-contain p-1.5 mix-blend-multiply" />}</div>
+                <li key={g.id} className="grid grid-cols-[64px_1fr_auto] items-center gap-4 rounded-card bg-surface p-3">
+                  <div className="h-16 w-16 overflow-hidden rounded-lg bg-surface">{coverImage(g) && <img src={coverImage(g)} alt="" className="h-full w-full object-contain p-1.5" />}</div>
                   <div className="min-w-0">
                     <div className="truncate text-[16px]">{garmentTitle(g)}</div>
                     <div className="t-mono text-[12px] text-ink-3">Gelöscht am {shortDate(g.deletedAt)} · noch {plural(daysLeft(g.deletedAt), 'Tag', 'Tage')}</div>

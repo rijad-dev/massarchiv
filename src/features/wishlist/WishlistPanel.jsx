@@ -2,9 +2,9 @@
 // Speichert sich selbst (mit Rückgängig). Aktionen: Gekauft (in die
 // Garderobe), Will ich nicht (Aussortiert), zurückholen, endgültig löschen.
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { X, Table2, Shirt, NotebookPen, Trash2, Undo2, Plus } from 'lucide-react';
+import { X, Table2, Shirt, NotebookPen, Trash2, Undo2, Plus, ArrowLeftRight } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { useAutosave } from '../../app/useAutosave.js';
@@ -13,6 +13,10 @@ import VerdictCard from '../add/VerdictCard.jsx';
 import ChartEditor from '../add/ChartEditor.jsx';
 import { GarmentPlaceholder } from '../wardrobe/GarmentCard.jsx';
 import DismissMenu from './DismissMenu.jsx';
+import CutoutButton from '../wardrobe/CutoutButton.jsx';
+import { withCutout } from '../../lib/cutout.js';
+import Lightbox from '../../ui/Lightbox.jsx';
+import CompareCard from '../compare/CompareCard.jsx';
 import ImportStatus from './ImportStatus.jsx';
 import { CATEGORIES } from '../../../shared/categories.js';
 import { normalizeChart } from '../../../shared/fit/chart.js';
@@ -23,38 +27,44 @@ import { parseYupooUrl } from '../../../shared/yupoo.js';
 import { shortDate, uid, garmentTitle } from '../../lib/format.js';
 import { priceText, linkLabel } from './wish.js';
 
-function Gallery({ entry, renderAction }) {
+function Gallery({ entry, renderAction, renderCorner }) {
   const images = entry.images ?? [];
   const [index, setIndex] = useState(0);
+  const [viewer, setViewer] = useState(null);
+  const mainImg = useRef(null);
   const current = Math.min(index, Math.max(images.length - 1, 0));
   const cover = images[current]?.url ?? entry.thumbnail ?? null;
+  const all = images.length ? images.map((i) => ({ src: i.url })) : [{ src: cover }];
   return (
     <div>
-      <div className={`relative overflow-hidden rounded-[9px] bg-tile ${cover ? 'aspect-[4/3]' : 'h-32'}`}>
+      <div className={`relative overflow-hidden rounded-[9px] bg-surface ${cover ? 'aspect-[4/3]' : 'h-32'}`}>
         {cover ? (
-          <motion.img key={cover} src={cover} alt="" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }} className="absolute inset-0 h-full w-full object-contain p-3 mix-blend-multiply" />
+          <motion.img ref={(el) => { if (el) mainImg.current = el; }} key={cover} src={cover} alt="" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }} className="absolute inset-0 h-full w-full object-contain p-3" />
         ) : (
           <GarmentPlaceholder garment={entry} compact />
         )}
-        {images.length > 1 && <span className="t-mono absolute bottom-2 right-2 rounded-md bg-surface px-2 py-0.5 text-[12px]">{current + 1}/{images.length}</span>}
+        {cover && <button type="button" className="absolute inset-0 cursor-zoom-in" aria-label="Bild groß ansehen" onClick={() => setViewer({ el: mainImg.current })} />}
+        {images.length > 1 && <span className="t-mono absolute right-2 top-2 rounded-md bg-surface px-2 py-0.5 text-[12px]">{current + 1}/{images.length}</span>}
         {cover && renderAction && <div className="absolute bottom-2 left-2">{renderAction(current)}</div>}
+        {cover && renderCorner && <div className="absolute bottom-2 right-2">{renderCorner(images[current], () => setIndex(0))}</div>}
       </div>
       {images.length > 1 && (
-        <div className="mt-2 flex gap-2 overflow-x-auto pb-1" data-lenis-prevent>
+        <div className="scroll-soft mt-2 flex gap-2 overflow-x-auto pb-1" data-lenis-prevent>
           {images.map((img, i) => (
             <button
               key={img.url}
               type="button"
               onClick={() => setIndex(i)}
-              className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-tile ${i === current ? 'border-accent shadow-[0_0_0_1px_var(--accent)]' : 'border-line'}`}
+              className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-surface ${i === current ? 'border-ink shadow-[0_0_0_1px_var(--ink)]' : 'border-line'}`}
               aria-label={`Foto ${i + 1}`}
               aria-current={i === current}
             >
-              <img src={img.url} alt="" loading="lazy" className="h-full w-full object-contain mix-blend-multiply" />
+              <img src={img.url} alt="" loading="lazy" className="h-full w-full object-contain p-0.5" />
             </button>
           ))}
         </div>
       )}
+      {viewer && <Lightbox images={all} startIndex={images.length ? current : 0} origin={viewer} onClose={() => setViewer(null)} />}
     </div>
   );
 }
@@ -66,7 +76,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
   const prefs = useMemo(() => ({ lengthPref: profile?.lengthPref }), [profile?.lengthPref]);
   const persist = useCallback((next, undoFrom) => saveHistory(next, { undoFrom }), [saveHistory]);
   const derive = (n) => ({ ...n, check: compactCheck(predictFit({ wardrobe, product: n, prefs, profile })) });
-  const { local, update, cancelPending } = useAutosave(entry, persist, { derive });
+  const { local, update, cancelPending } = useAutosave(entry, persist, { derive, reconcile: withCutout });
   const [open, setOpen] = useState(entry.chart ? null : 'chart');
   const [picked, setSize] = useState(null);
   const [dismissing, setDismissing] = useState(false);
@@ -134,7 +144,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 24 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-surface p-5 lg:pb-24 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100dvh-6rem)] lg:rounded-card lg:border lg:border-line"
+      className="scroll-soft fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-surface p-5 lg:pb-24 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100dvh-6rem)] lg:rounded-card"
       data-lenis-prevent
       aria-label="Wunschliste-Eintrag"
     >
@@ -146,7 +156,11 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
         <p className="mb-4 rounded-lg bg-canvas px-3 py-2 text-[14px] text-ink-2">{[reasons.join(', '), local.dismissed?.note].filter(Boolean).join(' · ')}</p>
       )}
 
-      <Gallery entry={local} renderAction={aiReady && !busy && !local.chart && (local.images ?? []).length ? (i) => <button type="button" className="btn btn-sm" onClick={() => readChart(local, i)}>Das ist die Größentabelle</button> : null} />
+      <Gallery
+        entry={local}
+        renderAction={aiReady && !busy && !local.chart && (local.images ?? []).length ? (i) => <button type="button" className="btn btn-sm" onClick={() => readChart(local, i)}>Das ist die Größentabelle</button> : null}
+        renderCorner={busy ? null : (image, reset) => <CutoutButton kind="history" entity={local} image={image} onDone={reset} />}
+      />
 
       <div className="mb-4 mt-4 min-w-0">
         <div className="t-h3 truncate">{local.name || local.brand || 'Ohne Namen'}</div>
@@ -160,6 +174,9 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
       <fieldset disabled={busy} className="mt-5 min-w-0 disabled:opacity-60">
         <Accordion title="Größentabelle" hint={local.chart ? `${local.chart.sizes.length} Größen, korrigierbar` : 'Noch keine Tabelle'} icon={Table2} open={open === 'chart'} onToggle={() => toggle('chart')}>
           <ChartEditor chart={local.chart} category={local.category} onChange={(chart) => update({ chart })} />
+        </Accordion>
+        <Accordion title="Vergleichen" hint="Mit einem Teil aus deiner Garderobe" icon={ArrowLeftRight} open={open === 'compare'} onToggle={() => toggle('compare')}>
+          <CompareCard product={local} size={size} onSize={setSize} wardrobe={wardrobe} />
         </Accordion>
         <Accordion title="Produkt" hint="Marke, Name, Kategorie, Material" icon={Shirt} open={open === 'product'} onToggle={() => toggle('product')}>
           <div className="grid grid-cols-2 gap-3">
@@ -198,14 +215,14 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
         </Accordion>
       </fieldset>
 
-      <fieldset disabled={busy} className="mt-6 min-w-0 border-t border-line pt-4">
+      <fieldset disabled={busy} className="mt-6 min-w-0 pt-2">
         {status === 'wunsch' ? (
           dismissing ? (
             <DismissMenu onDismiss={dismiss} onCancel={() => setDismissing(false)} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               {!local.chart && <input className="input h-9 w-28" value={size} onChange={(e) => setSize(e.target.value)} placeholder="Größe" aria-label="Gekaufte Größe" />}
-              <button type="button" className="btn btn-accent btn-dot" disabled={!size} onClick={buy}>Gekauft in {size || '…'}: in Garderobe</button>
+              <button type="button" className="btn btn-accent" disabled={!size} onClick={buy}>Gekauft in {size || '…'}: in Garderobe</button>
               <button type="button" className="btn" onClick={() => setDismissing(true)}>Will ich nicht</button>
             </div>
           )

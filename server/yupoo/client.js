@@ -1,10 +1,14 @@
 // Abrufe bei Yupoo. Nur Seller-Seiten (<seller>.x.yupoo.com) und Fotos
 // (photo.yupoo.com) sind erlaubt; jede Weiterleitung wird neu geprüft, damit
 // der lokale Server nie zum offenen Proxy wird. Fotos liefert Yupoo nur mit
-// eigenem Referer aus. Seiten werden eine Minute zwischengespeichert, damit
-// Zurück/Vor schnell geht und Yupoo nicht unnötig oft gefragt wird.
+// eigenem Referer aus.
+//
+// Zwischengespeichert wird, damit Zurück/Vor schnell geht und Yupoo nicht
+// unnötig oft gefragt wird: Listen eine Minute, Albumseiten zehn Minuten (sie
+// ändern sich kaum), Fotos und Gestaltung auf der Platte (diskCache). Fragen
+// mehrere zugleich nach demselben Foto, geht nur ein Abruf raus.
 
-import { isYupooPhotoUrl } from '../../shared/yupoo.js';
+import { isYupooPhotoUrl, albumIdOf } from '../../shared/yupoo.js';
 import { sniffImageType } from '../uploads.js';
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -16,6 +20,8 @@ const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 20_000;
 const MAX_ASSET = 5 * 1024 * 1024;
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+// An einen laufenden Seitenabruf hängt sich nur, wer kurz danach kommt.
+const PAGE_JOIN_MS = 3_000;
 // Was Yupoos Gestaltung braucht: Stylesheets, Schriften, Symbole.
 const ASSET_TYPES = /^(text\/css|font\/[a-z0-9.+-]+|application\/(font-woff2?|x-font-[a-z]+|vnd\.ms-fontobject|octet-stream)|image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon))$/;
 
@@ -79,10 +85,28 @@ async function readLimited(response, max) {
   return buffer;
 }
 
-export function createYupooClient({ fetchImpl = fetch, now = Date.now, pageTtlMs = 60_000 } = {}) {
+export function createYupooClient({ fetchImpl = fetch, now = Date.now, pageTtlMs = 60_000, albumTtlMs = 10 * 60_000, diskCache = null } = {}) {
   const pages = limiter(2);
   const photos = limiter(6);
   const cache = new Map();
+  const inflight = new Map();
+
+  // Ein Abruf pro Adresse, solange er läuft. joinMs: nur an Abrufe anhängen,
+  // die gerade erst begonnen haben (sonst wartet „Neu laden“ auf einen
+  // hängenden Abruf, statt neu zu fragen).
+  const once = (key, fn, joinMs = Infinity) => {
+    const hit = inflight.get(key);
+    if (hit && now() - hit.at < joinMs) return hit.p;
+    const p = fn().finally(() => {
+      if (inflight.get(key)?.p === p) inflight.delete(key);
+    });
+    inflight.set(key, { p, at: now() });
+    return p;
+  };
+  // Schreibt im Hintergrund; die Antwort wartet nie auf die Platte.
+  const remember = (key, entry) => {
+    diskCache?.set(key, entry).catch(() => {});
+  };
 
   async function request(url, headers) {
     try {
@@ -123,24 +147,39 @@ export function createYupooClient({ fetchImpl = fetch, now = Date.now, pageTtlMs
     const url = allowedPageUrl(input);
     if (!url) throw new YupooError('Nur Yupoo-Seller-Seiten können geöffnet werden.', 400);
     const key = url.toString();
+    const ttl = albumIdOf(url.pathname) ? albumTtlMs : pageTtlMs;
     const hit = cache.get(key);
-    if (hit && now() - hit.at < pageTtlMs) return hit.page;
-    const page = await pages(() => fetchPage(url));
+    if (hit && now() - hit.at < ttl) return hit.page;
+    const page = await once(`page:${key}`, () => pages(() => fetchPage(url)), PAGE_JOIN_MS);
+    cache.delete(key);
     cache.set(key, { at: now(), page });
-    if (cache.size > 60) cache.delete(cache.keys().next().value);
+    if (cache.size > 120) cache.delete(cache.keys().next().value);
     return page;
+  }
+
+  // Von der Platte zählt nur, was die ersten Bytes als Bild ausweisen.
+  async function photoFromDisk(input) {
+    const hit = diskCache ? await diskCache.get(input) : null;
+    const type = hit ? sniffImageType(hit.buffer) : null;
+    return type ? { buffer: hit.buffer, type, mime: MIME[type] } : null;
   }
 
   async function getPhoto(input) {
     if (!isYupooPhotoUrl(input)) throw new YupooError('Nur Yupoo-Fotos können geladen werden.', 400);
-    return photos(async () => {
-      const response = await request(input, { 'User-Agent': USER_AGENT, Referer: 'https://x.yupoo.com/', Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' });
-      if (response.status === 404) throw new YupooError('Foto gibt es nicht mehr.', 404);
-      if (!response.ok) throw BLOCKED();
-      const buffer = await readLimited(response, MAX_PHOTO);
-      const type = sniffImageType(buffer);
-      if (!type) throw BLOCKED();
-      return { buffer, type, mime: MIME[type] };
+    return once(`photo:${input}`, async () => {
+      const stored = await photoFromDisk(input);
+      if (stored) return stored;
+      const photo = await photos(async () => {
+        const response = await request(input, { 'User-Agent': USER_AGENT, Referer: 'https://x.yupoo.com/', Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' });
+        if (response.status === 404) throw new YupooError('Foto gibt es nicht mehr.', 404);
+        if (!response.ok) throw BLOCKED();
+        const buffer = await readLimited(response, MAX_PHOTO);
+        const type = sniffImageType(buffer);
+        if (!type) throw BLOCKED();
+        return { buffer, type, mime: MIME[type] };
+      });
+      remember(input, { type: photo.mime, buffer: photo.buffer });
+      return photo;
     });
   }
 
@@ -149,13 +188,19 @@ export function createYupooClient({ fetchImpl = fetch, now = Date.now, pageTtlMs
     if (!isYupooAssetUrl(input)) throw new YupooError('Nur Yupoo-Gestaltung kann geladen werden.', 400);
     const hit = assets.get(input);
     if (hit && now() - hit.at < 10 * 60_000) return hit.asset;
-    const asset = await photos(async () => {
-      const response = await request(input, { 'User-Agent': USER_AGENT, Referer: 'https://x.yupoo.com/', Accept: '*/*' });
-      if (response.status === 404) throw new YupooError('Datei gibt es bei Yupoo nicht.', 404);
-      if (!response.ok) throw BLOCKED();
-      const type = String(response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-      if (!ASSET_TYPES.test(type)) throw new YupooError('Unerwarteter Dateityp von Yupoo.', 502);
-      return { buffer: await readLimited(response, MAX_ASSET), type };
+    const asset = await once(`asset:${input}`, async () => {
+      const stored = diskCache ? await diskCache.get(input) : null;
+      if (stored && ASSET_TYPES.test(stored.type)) return { buffer: stored.buffer, type: stored.type };
+      const fresh = await photos(async () => {
+        const response = await request(input, { 'User-Agent': USER_AGENT, Referer: 'https://x.yupoo.com/', Accept: '*/*' });
+        if (response.status === 404) throw new YupooError('Datei gibt es bei Yupoo nicht.', 404);
+        if (!response.ok) throw BLOCKED();
+        const type = String(response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        if (!ASSET_TYPES.test(type)) throw new YupooError('Unerwarteter Dateityp von Yupoo.', 502);
+        return { buffer: await readLimited(response, MAX_ASSET), type };
+      });
+      remember(input, fresh);
+      return fresh;
     });
     assets.set(input, { at: now(), asset });
     if (assets.size > 40) assets.delete(assets.keys().next().value);

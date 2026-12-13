@@ -1,7 +1,9 @@
 // Das einzige Skript, das in der Leinwand laufen darf (per CSP-Hash erlaubt).
-// Es meldet der App, welche Seite offen ist, dass gleich eine neue lädt, und
-// reicht Esc sowie Alt+Pfeil weiter. Befehle nimmt es keine an: Zurück und Vor
-// steuert die App selbst, damit nie Maßarchivs eigener Verlauf springt.
+// Es meldet der App, welche Seite offen ist, dass gleich eine neue lädt und
+// welches Albumfoto angeklickt wurde (Nummer und Lage, die Adresse kennt die
+// App aus der Foto-Liste der Seite), und reicht Esc sowie Alt+Pfeil weiter.
+// Befehle nimmt es keine an: Zurück und Vor steuert die App selbst, damit nie
+// Maßarchivs eigener Verlauf springt.
 
 import crypto from 'node:crypto';
 
@@ -17,6 +19,18 @@ export const BRIDGE_SCRIPT = [
   "      post({ type: 'key', key: e.key, alt: e.altKey });",
   '    }',
   '  });',
+  "  document.addEventListener('click', function (e) {",
+  "    var t = e.target;",
+  "    if (!t || !t.closest || e.button) return;",
+  "    var el = t.closest('[data-ma-photo]');",
+  "    if (!el) { var wrap = t.closest('.image__imagewrap'); el = wrap && wrap.querySelector('[data-ma-photo]'); }",
+  "    if (!el) return;",
+  "    var index = Number(el.getAttribute('data-ma-photo'));",
+  "    if (!(index >= 0) || index % 1 !== 0) return;",
+  "    e.preventDefault();",
+  "    var r = el.getBoundingClientRect();",
+  "    post({ type: 'photo', index: index, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });",
+  '  }, true);',
   "  addEventListener('beforeunload', function () { post({ type: 'leaving' }); });",
   '})();',
 ].join('\n');

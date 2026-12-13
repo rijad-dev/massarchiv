@@ -53,10 +53,12 @@
 }
 
 @layer components {
+  /* Längster Titel „EINSTELLUNGEN“ ist 7,32 em breit: Mit diesen Grenzen passt
+     er von 320 bis 1680 px ganz in die Zeile. */
   .t-display {
     text-transform: uppercase;
-    font-size: clamp(64px, 12.6vw, 232px);
-    line-height: 0.84;
+    font-size: clamp(36px, 8.6vw, 140px);
+    line-height: 0.86;
     letter-spacing: -0.045em;
   }
   .t-h1 {
@@ -107,13 +109,6 @@
   }
   .btn:active:not(:disabled) {
     transform: scale(0.98);
-  }
-  .btn-dot::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: currentColor;
   }
   .btn-dark {
     background: var(--ink);
@@ -220,6 +215,76 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.95),
       inset 0 0 0 1px rgba(255, 255, 255, 0.55),
       0 30px 80px -30px rgba(11, 11, 11, 0.45);
+  }
+
+  /* Schmale Scrollbar in Panels und Listen: 6 px, weiches Grau, erst beim
+     Überfahren sichtbar. Chromium und Safari nehmen die Pseudo-Elemente;
+     setzt man dort scrollbar-width, ignorieren sie diese. Deshalb gelten die
+     Standard-Eigenschaften nur, wo es die Pseudo-Elemente nicht gibt. */
+  .scroll-soft::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scroll-soft::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-soft::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: transparent;
+  }
+  .scroll-soft:hover::-webkit-scrollbar-thumb,
+  .scroll-soft:focus-within::-webkit-scrollbar-thumb {
+    background: rgba(11, 11, 11, 0.2);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .scroll-soft {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .scroll-soft:hover,
+    .scroll-soft:focus-within {
+      scrollbar-color: rgba(11, 11, 11, 0.2) transparent;
+    }
+  }
+
+  /* Eck-Aktionen auf Karten (Müll, Haul): mit Maus erst beim Überfahren
+     oder per Tastatur-Fokus, auf Touch-Geräten immer sichtbar. */
+  .card-action {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px rgba(11, 11, 11, 0.08), 0 6px 14px -8px rgba(11, 11, 11, 0.45);
+    transition: transform 0.2s var(--ease-out), background-color 0.2s, color 0.2s;
+  }
+  .card-action:hover {
+    transform: scale(1.06);
+  }
+  .card-action:active {
+    transform: scale(0.94);
+  }
+  .card-action[data-tone='danger']:hover {
+    background: var(--tight);
+    color: #fff;
+  }
+  .card-action[aria-pressed='true'] {
+    background: var(--ink);
+    color: #fff;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .card-actions {
+      opacity: 0;
+      transform: translateY(-3px);
+      transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+    }
+    .group:hover .card-actions,
+    .group:focus-within .card-actions {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   .skeleton {

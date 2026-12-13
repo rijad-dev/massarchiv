@@ -13,8 +13,12 @@ import { BRIDGE_SCRIPT, BRIDGE_HASH } from './bridge.js';
 
 export { BRIDGE_SCRIPT, BRIDGE_HASH };
 export const proxyPath = canvasPath;
-export const imgPath = (photoUrl) => `/img?u=${encodeURIComponent(photoUrl)}`;
-export const assetPath = (assetUrl) => `/s?u=${encodeURIComponent(assetUrl)}`;
+// Der Schlüssel des laufenden Servers hängt an jeder Adresse der Leinwand:
+// Ohne ihn antwortet der Leinwand-Server nicht (fremde Seiten könnten sonst
+// am Tempo ablesen, welche Fotos im Cache liegen).
+export const withKey = (path, key) => (key ? `${path}${path.includes('?') ? '&' : '?'}k=${key}` : path);
+export const imgPath = (photoUrl, key) => withKey(`/img?u=${encodeURIComponent(photoUrl)}`, key);
+export const assetPath = (assetUrl, key) => withKey(`/s?u=${encodeURIComponent(assetUrl)}`, key);
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const STRIP = 'script, noscript, base, iframe, frame, frameset, object, embed, applet, portal, template, '
@@ -25,9 +29,22 @@ const CSS_REF = /@import\s+(['"])([^'"]+)\1|url\(\s*(['"]?)([^'")]+)\3\s*\)/gi;
 
 // Ohne Yupoos Skripte: Lade-Platzhalter ausblenden, Bilder nie breiter als
 // der Platz. Weitere Störer werden an echten Seiten ergänzt.
+// Die ersten Bilder schweben gestaffelt ein und federn nach (nur, wenn
+// Bewegung erwünscht ist). translate und scale wirken zusätzlich zu Yupoos
+// eigenem transform, überschreiben es also nicht.
+const BEND_IN = [
+  '@keyframes ma-in { from { opacity: 0; translate: 0 26px; scale: 1 0.94; transform-origin: 50% 100%; } to { opacity: 1; translate: 0 0; scale: 1 1; transform-origin: 50% 100%; } }',
+  '@media (prefers-reduced-motion: no-preference) {',
+  '  [data-ma-in] { animation: ma-in 0.75s cubic-bezier(0.2, 1.3, 0.35, 1) backwards; }',
+  ...Array.from({ length: 7 }, (_, i) => `  [data-ma-in="${i + 1}"] { animation-delay: ${(i + 1) * 45}ms; }`),
+  '}',
+];
+
 const INJECT_CSS = [
   '.album3__loading, .showheader__download, .showheader__login, .yupoo-app-download { display: none !important; }',
   'img { max-width: 100%; }',
+  '[data-ma-photo] { cursor: zoom-in; }',
+  ...BEND_IN,
 ].join('\n');
 
 // JSON sicher in ein Script-Element schreiben (kein </script> möglich).
@@ -35,25 +52,25 @@ const jsonForHtml = (value) => JSON.stringify(value).replace(/</g, '\\u003c').re
 
 // Verweise in CSS: Fotos über /img, Yupoos Dateien über /s, data: bleibt,
 // alles andere fliegt raus (ungültiger Wert, der Browser ignoriert die Regel).
-export function rewriteCss(text, baseUrl) {
+export function rewriteCss(text, baseUrl, key) {
   return String(text).replace(CSS_REF, (all, q1, importUrl, q2, plainUrl) => {
     const raw = String(importUrl ?? plainUrl ?? '').trim();
     if (/^data:/i.test(raw)) return all;
     const abs = absoluteUrl(raw, baseUrl);
     let mapped = 'none';
-    if (abs && isYupooPhotoUrl(abs)) mapped = `url("${imgPath(abs)}")`;
-    else if (abs && isYupooAssetUrl(abs)) mapped = `url("${assetPath(abs)}")`;
+    if (abs && isYupooPhotoUrl(abs)) mapped = `url("${imgPath(abs, key)}")`;
+    else if (abs && isYupooAssetUrl(abs)) mapped = `url("${assetPath(abs, key)}")`;
     return importUrl !== undefined ? `@import ${mapped}` : mapped;
   });
 }
 
-function rewriteLinks($, pageUrl) {
+function rewriteLinks($, pageUrl, key) {
   $('a[href], area[href]').each((_, el) => {
     const $a = $(el);
     const href = absoluteUrl($a.attr('href'), pageUrl);
     const inside = href && canvasPath(href);
     if (inside) {
-      $a.attr('href', inside).removeAttr('target');
+      $a.attr('href', withKey(inside, key)).removeAttr('target');
       return;
     }
     const target = href && (decodeYupooRedirect(href) ?? href);
@@ -67,37 +84,62 @@ function rewriteLinks($, pageUrl) {
   });
 }
 
-function rewriteForms($, pageUrl) {
+function rewriteForms($, pageUrl, key) {
   $('form').each((_, el) => {
     const $f = $(el);
     const action = absoluteUrl($f.attr('action') || pageUrl, pageUrl);
     const inside = action && canvasPath(action);
     if (inside && ($f.attr('method') ?? 'get').toLowerCase() === 'get') {
       $f.attr('action', inside.split('?')[0]).attr('method', 'get');
+      $f.find('input[name="k"]').remove();
+      if (key) $f.append(`<input type="hidden" name="k" value="${key}">`);
     } else {
       $f.replaceWith($f.html() ?? '');
     }
   });
 }
 
-function rewriteImages($, pageUrl) {
-  $('img').each((_, el) => {
+// Sofort geladen werden nur die ersten Bilder (Kopf und erste Reihe), der Rest
+// erst kurz bevor er ins Bild scrollt. Dekodiert wird nie im Hauptthread.
+const EAGER_IMAGES = 8;
+
+// Albumfotos lassen sich in der App öffnen: Sie bekommen ihre Nummer
+// (data-ma-photo), die App die Liste in großer Fassung. Gleiche Fotos
+// teilen sich eine Nummer, Videos bleiben außen vor.
+const MAX_PHOTOS = 80;
+
+function rewriteImages($, pageUrl, key) {
+  const photos = [];
+  $('.image__imagewrap[data-type="photo"] img').each((_, el) => {
     const $img = $(el);
+    const photo = photoOf($img, pageUrl);
+    if (!photo) return;
+    const big = photoVariant(photo, 'big');
+    let index = photos.indexOf(big);
+    if (index < 0 && photos.length < MAX_PHOTOS) index = photos.push(big) - 1;
+    if (index >= 0) $img.attr('data-ma-photo', String(index));
+  });
+  $('img').each((i, el) => {
+    const $img = $(el);
+    if (i < EAGER_IMAGES) $img.removeAttr('loading').attr('data-ma-in', String(i));
+    else $img.attr('loading', 'lazy');
+    $img.attr('decoding', 'async');
     const photo = photoOf($img, pageUrl);
     if (photo) {
       // Mittlere Größe reicht fürs Raster und lädt deutlich schneller.
-      $img.attr('src', imgPath(photoVariant(photo, 'medium')));
+      $img.attr('src', imgPath(photoVariant(photo, 'medium'), key));
     } else {
       const src = absoluteUrl($img.attr('src'), pageUrl);
       const raw = String($img.attr('src') ?? '');
-      if (src && isYupooAssetUrl(src)) $img.attr('src', assetPath(src));
+      if (src && isYupooAssetUrl(src)) $img.attr('src', assetPath(src, key));
       else if (!raw.startsWith('data:')) $img.removeAttr('src');
     }
     $img.removeAttr('data-src').removeAttr('data-origin-src').removeAttr('data-path');
   });
+  return photos;
 }
 
-export function rewritePage(html, { pageUrl }) {
+export function rewritePage(html, { pageUrl, key }) {
   const $ = cheerio.load(html);
   const page = new URL(pageUrl);
   $(STRIP).remove();
@@ -109,14 +151,14 @@ export function rewritePage(html, { pageUrl }) {
       else if (/^(href|src|action)$/i.test(name) && /^\s*javascript:/i.test(el.attribs[name])) $(el).removeAttr(name);
     }
   });
-  rewriteLinks($, pageUrl);
-  rewriteForms($, pageUrl);
-  rewriteImages($, pageUrl);
-  $('[style]').each((_, el) => { $(el).attr('style', rewriteCss($(el).attr('style'), pageUrl)); });
-  $('style').each((_, el) => { $(el).text(rewriteCss($(el).html() ?? '', pageUrl)); });
+  rewriteLinks($, pageUrl, key);
+  rewriteForms($, pageUrl, key);
+  const photos = rewriteImages($, pageUrl, key);
+  $('[style]').each((_, el) => { $(el).attr('style', rewriteCss($(el).attr('style'), pageUrl, key)); });
+  $('style').each((_, el) => { $(el).text(rewriteCss($(el).html() ?? '', pageUrl, key)); });
   $('link[rel~="stylesheet"]').each((_, el) => {
     const href = absoluteUrl($(el).attr('href'), pageUrl);
-    if (href && isYupooAssetUrl(href)) $(el).attr('href', assetPath(href));
+    if (href && isYupooAssetUrl(href)) $(el).attr('href', assetPath(href, key));
     else $(el).remove();
   });
   // Eigene Referrer-Regel der Seite raus, sonst ginge die lokale Adresse mit.
@@ -130,6 +172,7 @@ export function rewritePage(html, { pageUrl }) {
     title: clean($('title').first().text()).slice(0, 300),
     albumId,
     kind: albumId ? 'album' : 'seite',
+    photos,
   };
 
   if (!$('head').length) $('html').prepend('<head></head>');

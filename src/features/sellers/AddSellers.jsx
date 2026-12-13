@@ -29,7 +29,7 @@ export default function AddSellers({ onClose }) {
 
   const footer = result && !text.trim()
     ? <button type="button" className="btn btn-dark" onClick={onClose}>Fertig</button>
-    : <button type="button" className="btn btn-accent btn-dot" disabled={!text.trim() || busy} onClick={submit}>{busy ? 'Füge hinzu…' : 'Hinzufügen'}</button>;
+    : <button type="button" className="btn btn-accent" disabled={!text.trim() || busy} onClick={submit}>{busy ? 'Füge hinzu…' : 'Hinzufügen'}</button>;
 
   return (
     <Modal title="Seller hinzufügen" subtitle="Links einfügen: einer pro Zeile oder alles durcheinander. Yupoo-Seller erkennt Maßarchiv selbst." onClose={onClose} footer={footer} width="max-w-[720px]">

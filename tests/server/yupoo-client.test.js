@@ -1,5 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createYupooClient, YupooError } from '../../server/yupoo/client.js';
+import { createDiskCache } from '../../server/yupoo/cache.js';
+
+const tmpDirs = [];
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ma-client-')); tmpDirs.push(d); return d; };
+// Caches schreiben im Hintergrund weiter. Erst darauf warten, dann löschen,
+// sonst räumt das Aufräumen einen Ordner, in den gerade geschrieben wird.
+const caches = [];
+const disk = (opts) => { const c = createDiskCache(opts); caches.push(c); return c; };
+afterEach(async () => {
+  await Promise.all(caches.splice(0).map((c) => c.idle()));
+  while (tmpDirs.length) fs.rmSync(tmpDirs.pop(), { recursive: true, force: true });
+});
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
 
@@ -100,5 +115,116 @@ describe('Yupoos Gestaltung abrufen', () => {
   it('lehnt unerwartete Dateitypen ab', async () => {
     const f = fakeFetch(() => ({ status: 200, body: '<html></html>', headers: { 'content-type': 'text/html' } }));
     await expect(createYupooClient({ fetchImpl: f.impl }).getAsset('https://s.yupoo.com/a.css')).rejects.toMatchObject({ status: 502 });
+  });
+});
+
+describe('Schneller laden', () => {
+  const PHOTO = 'https://photo.yupoo.com/nordlicht/3f9a1c7d2b/medium.jpg';
+  const jpeg = () => ({ status: 200, body: JPEG, headers: { 'content-type': 'image/jpeg' } });
+
+  it('liefert ein Foto beim zweiten Mal von der Platte, auch nach einem Neustart', async () => {
+    const dir = tmp();
+    const f = fakeFetch(jpeg);
+    const first = disk({ dir });
+    await createYupooClient({ fetchImpl: f.impl, diskCache: first }).getPhoto(PHOTO);
+    await first.idle();
+    const again = await createYupooClient({ fetchImpl: f.impl, diskCache: disk({ dir }) }).getPhoto(PHOTO);
+    expect(f.calls).toHaveLength(1);
+    expect(again.mime).toBe('image/jpeg');
+    expect(Buffer.compare(again.buffer, JPEG)).toBe(0);
+  });
+
+  it('fragt bei gleichzeitigen Anfragen nach demselben Foto nur einmal', async () => {
+    const f = fakeFetch(jpeg);
+    const client = createYupooClient({ fetchImpl: f.impl });
+    const [a, b] = await Promise.all([client.getPhoto(PHOTO), client.getPhoto(PHOTO)]);
+    expect(f.calls).toHaveLength(1);
+    expect(a.mime).toBe(b.mime);
+  });
+
+  it('speichert keine Sperrseite als Foto', async () => {
+    const dir = tmp();
+    const cache = disk({ dir });
+    const blocked = fakeFetch(() => ({ status: 200, body: '<html>Sperre</html>', headers: { 'content-type': 'text/html' } }));
+    await expect(createYupooClient({ fetchImpl: blocked.impl, diskCache: cache }).getPhoto(PHOTO)).rejects.toMatchObject({ status: 503 });
+    await cache.idle();
+    expect(fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, String(f))).isFile())).toEqual([]);
+  });
+
+  it('nimmt von der Platte nur, was wirklich ein Bild ist', async () => {
+    const dir = tmp();
+    const seed = disk({ dir });
+    await seed.set(PHOTO, { type: 'image/jpeg', buffer: Buffer.from('<html>kein Bild</html>') });
+    await seed.idle();
+    const ok = fakeFetch(jpeg);
+    const photo = await createYupooClient({ fetchImpl: ok.impl, diskCache: disk({ dir }) }).getPhoto(PHOTO);
+    expect(ok.calls).toHaveLength(1);
+    expect(photo.mime).toBe('image/jpeg');
+  });
+
+  it('teilt einen Fehlschlag mit allen Wartenden und fragt danach neu', async () => {
+    let fail = true;
+    const f = fakeFetch(() => (fail ? { status: 503, body: 'weg' } : jpeg()));
+    const client = createYupooClient({ fetchImpl: f.impl });
+    const both = await Promise.allSettled([client.getPhoto(PHOTO), client.getPhoto(PHOTO)]);
+    expect(both.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(f.calls).toHaveLength(1);
+    fail = false;
+    expect((await client.getPhoto(PHOTO)).mime).toBe('image/jpeg');
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it('merkt sich Albumseiten zehn Minuten, Listen weiter eine Minute', async () => {
+    let t = 1_000_000;
+    const f = fakeFetch(() => html('x'));
+    const client = createYupooClient({ fetchImpl: f.impl, now: () => t });
+    await client.getPage('https://nordlicht.x.yupoo.com/albums/812345670?uid=1');
+    await client.getPage('https://nordlicht.x.yupoo.com/albums');
+    t += 5 * 60_000;
+    await client.getPage('https://nordlicht.x.yupoo.com/albums/812345670?uid=1');
+    await client.getPage('https://nordlicht.x.yupoo.com/albums');
+    expect(f.calls.map((c) => c.url)).toEqual([
+      'https://nordlicht.x.yupoo.com/albums/812345670?uid=1',
+      'https://nordlicht.x.yupoo.com/albums',
+      'https://nordlicht.x.yupoo.com/albums',
+    ]);
+    t += 6 * 60_000;
+    await client.getPage('https://nordlicht.x.yupoo.com/albums/812345670?uid=1');
+    expect(f.calls.at(-1).url).toBe('https://nordlicht.x.yupoo.com/albums/812345670?uid=1');
+    expect(f.calls).toHaveLength(4);
+  });
+
+  it('hängt sich nicht an einen alten, hängenden Seitenabruf', async () => {
+    let t = 1_000_000;
+    let release;
+    let n = 0;
+    const impl = async () => {
+      n += 1;
+      const mine = n;
+      if (mine === 1) await new Promise((r) => { release = r; });
+      return { ok: true, status: 200, headers: new Headers({ 'content-type': 'text/html' }), arrayBuffer: async () => new TextEncoder().encode(`<html>${mine}</html>`).buffer };
+    };
+    const client = createYupooClient({ fetchImpl: impl, now: () => t });
+    const first = client.getPage('https://nordlicht.x.yupoo.com/albums');
+    await new Promise((r) => setTimeout(r, 0));
+    const joined = client.getPage('https://nordlicht.x.yupoo.com/albums');
+    t += 5_000;
+    const fresh = await client.getPage('https://nordlicht.x.yupoo.com/albums');
+    expect(fresh.html).toContain('2');
+    release();
+    expect((await first).html).toContain('1');
+    expect((await joined).html).toContain('1');
+  });
+
+  it('holt Yupoos Gestaltung nach einem Neustart von der Platte', async () => {
+    const dir = tmp();
+    const f = fakeFetch(() => ({ status: 200, body: '.a{color:red}', headers: { 'content-type': 'text/css; charset=utf-8' } }));
+    const first = disk({ dir });
+    await createYupooClient({ fetchImpl: f.impl, diskCache: first }).getAsset('https://s.yupoo.com/website/a.css');
+    await first.idle();
+    const again = await createYupooClient({ fetchImpl: f.impl, diskCache: disk({ dir }) }).getAsset('https://s.yupoo.com/website/a.css');
+    expect(f.calls).toHaveLength(1);
+    expect(again).toMatchObject({ type: 'text/css' });
+    expect(again.buffer.toString()).toBe('.a{color:red}');
   });
 });

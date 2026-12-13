@@ -28,5 +28,14 @@
   --r-card: 12px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --header-h: 64px;
+  /* Abstand des Seiteninhalts nach oben: mobil steht die Navigation in einer
+     zweiten Zeile unter der Kopfleiste. */
+  --page-top: calc(var(--header-h) + 20px);
   --skew: 0deg;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --page-top: calc(var(--header-h) + 64px);
+  }
 }

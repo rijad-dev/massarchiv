@@ -1,5 +1,5 @@
 // Kleine wiederverwendbare Bausteine: Passform-Chip, Segment-Regler,
-// Akkordeon, Scroll-Reveal, Bracket-Label.
+// Akkordeon, Scroll-Reveal, Seitenkopf.
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -17,15 +17,6 @@ export function valueGroup(v) {
   if (v < 0) return 'eng';
   if (v > 0) return 'weit';
   return 'offen';
-}
-
-export function BracketLabel({ index, children, className = '' }) {
-  return (
-    <div className={`t-label flex items-center gap-3 text-ink-2 ${className}`}>
-      {index && <span className="text-ink">[{index}]</span>}
-      <span>{children}</span>
-    </div>
-  );
 }
 
 // Fünfstufiger Regler (−2..+2), Auswahl in der Farbe ihrer Gruppe.
@@ -64,7 +55,7 @@ export function Segmented({ value, onChange, labels, ariaLabel }) {
 
 export function Accordion({ title, hint, icon: Icon, open, onToggle, children }) {
   return (
-    <div className="border-t border-line">
+    <div className="border-t border-[#efefef]">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 py-3.5 text-left">
         {Icon && (
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-canvas text-ink-2">
@@ -127,5 +118,21 @@ export function DisplayTitle({ lines, className = '' }) {
         </span>
       ))}
     </h1>
+  );
+}
+
+// Kopf jeder Ansicht: Titel, darunter ein Satz und rechts die Aktionen.
+// Kompakt gehalten, damit der Inhalt früh sichtbar ist.
+export function PageHead({ title, titleKey, text, children }) {
+  return (
+    <section className="mb-6">
+      <DisplayTitle key={titleKey ?? title} lines={[title]} />
+      {(text || children) && (
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          {text && <p className="max-w-[56ch] text-[16px] leading-snug text-ink-2">{text}</p>}
+          {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+        </div>
+      )}
+    </section>
   );
 }

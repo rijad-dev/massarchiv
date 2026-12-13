@@ -3,7 +3,9 @@
 
 import React, { useId } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { Plus } from 'lucide-react';
 import { useScrollState, scrollToTop } from '../../app/scroll.js';
+import PageMenu from './PageMenu.jsx';
 
 const NAV = [
   { route: 'garderobe', label: 'Garderobe', countKey: 'wardrobe' },
@@ -34,14 +36,14 @@ export function NavPills({ route, onNavigate, counts }) {
             type="button"
             onClick={() => onNavigate(item.route)}
             aria-current={active ? 'page' : undefined}
-            className={`dim-item relative h-8 rounded-[7px] px-3.5 text-[15px] ${active ? 'text-white' : 'text-ink'}`}
+            className={`dim-item relative h-8 rounded-[7px] px-2.5 text-[14px] sm:px-3.5 sm:text-[15px] ${active ? 'text-white' : 'text-ink'}`}
           >
             {active && <motion.span layoutId={`nav-active-${id}`} className="absolute inset-0 rounded-[7px] bg-ink" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
             <span className="relative">
               {item.label}
               <sup className="t-mono ml-0.5 text-[10px] opacity-70">{counts[item.countKey] ?? 0}</sup>
               {item.dotKey && counts[item.dotKey] > 0 && (
-                <span className="ml-1 inline-block h-[7px] w-[7px] -translate-y-[5px] rounded-full bg-accent ring-2 ring-surface" role="img" aria-label={`${counts[item.dotKey]} neue Drops`} />
+                <span className={`ml-1 inline-block h-[7px] w-[7px] -translate-y-[5px] rounded-full ${active ? 'bg-white' : 'bg-accent ring-2 ring-surface'}`} role="img" aria-label={`${counts[item.dotKey]} neue Drops`} />
               )}
             </span>
           </button>
@@ -51,21 +53,24 @@ export function NavPills({ route, onNavigate, counts }) {
   );
 }
 
-export function Header({ route, onNavigate, counts, onMenu, onAdd }) {
+export function Header({ route, onNavigate, counts, menuItems, onAdd }) {
   const { hidden } = useScrollState();
   return (
     <header
       className="fixed inset-x-0 top-0 z-50 border-b border-transparent bg-[rgba(243,243,243,0.86)] backdrop-blur-md transition-transform duration-500 ease-out"
       style={{ transform: hidden ? 'translateY(-100%)' : 'none' }}
     >
-      <div className="mx-auto grid h-[var(--header-h)] max-w-[1680px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-4">
+      <div className="mx-auto grid h-[var(--header-h)] max-w-[1680px] grid-cols-[auto_1fr] items-center gap-4 px-4 md:grid-cols-[1fr_auto_1fr]">
         <Wordmark onClick={() => onNavigate('garderobe')} />
         <div className="hidden md:block">
           <NavPills route={route} onNavigate={onNavigate} counts={counts} />
         </div>
         <div className="flex items-center justify-end gap-2">
-          <button type="button" className="btn" onClick={onMenu}>Menü</button>
-          <button type="button" className="btn btn-accent btn-dot" onClick={onAdd}>Neues Teil</button>
+          <PageMenu items={menuItems} route={route} onNavigate={onNavigate} />
+          <button type="button" className="btn btn-accent max-sm:w-9 max-sm:px-0" onClick={onAdd} aria-label="Neues Teil">
+            <Plus size={17} strokeWidth={1.75} className="sm:hidden" aria-hidden />
+            <span className="max-sm:sr-only">Neues Teil</span>
+          </button>
         </div>
       </div>
       <div className="flex justify-center pb-2 md:hidden">
@@ -75,7 +80,7 @@ export function Header({ route, onNavigate, counts, onMenu, onAdd }) {
   );
 }
 
-export function BottomBar({ onMenu, onAdd, onChat }) {
+export function BottomBar({ route, menuItems, onNavigate, onAdd, onChat }) {
   const { hidden } = useScrollState();
   return (
     <AnimatePresence>
@@ -97,8 +102,8 @@ export function BottomBar({ onMenu, onAdd, onChat }) {
           </button>
           <div className="pointer-events-auto flex gap-2">
             <button type="button" className="btn" onClick={onChat}>Fragen</button>
-            <button type="button" className="btn" onClick={onMenu}>Menü</button>
-            <button type="button" className="btn btn-accent btn-dot" onClick={onAdd}>Neues Teil</button>
+            <PageMenu items={menuItems} route={route} onNavigate={onNavigate} up />
+            <button type="button" className="btn btn-accent" onClick={onAdd}>Neues Teil</button>
           </div>
         </motion.div>
       )}

@@ -1,5 +1,5 @@
-// Dropdown-Pill wie im NoviQ-Dashboard: aktiver Filter blau getönt, Liste
-// mit Häkchen, Tastatur (Pfeile, Enter, Escape), Klick außerhalb schließt.
+// Dropdown-Pill: aktive Auswahl tiefschwarz, Liste mit Häkchen, Tastatur
+// (Pfeile, Enter, Escape), Klick außerhalb schließt.
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -50,7 +50,7 @@ export default function Dropdown({ label, value, options, onChange, allLabel, cl
         aria-label={label}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKey}
-        className={`btn w-full justify-between ${active ? 'border-[var(--accent-tint-2)] bg-accent-tint text-accent' : ''}`}
+        className={`btn w-full justify-between ${active ? 'btn-dark' : ''}`}
       >
         <span className="truncate">{active ? current.label : allLabel}</span>
         <ChevronDown size={16} strokeWidth={1.5} className={`shrink-0 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
@@ -65,7 +65,7 @@ export default function Dropdown({ label, value, options, onChange, allLabel, cl
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             data-lenis-prevent
-            className="absolute left-0 top-[calc(100%+6px)] z-40 max-h-80 min-w-full overflow-auto rounded-card border border-line bg-surface p-1.5 shadow-[0_18px_40px_-18px_rgba(11,11,11,0.25)]"
+            className="scroll-soft absolute right-0 top-[calc(100%+6px)] z-40 max-h-80 min-w-full overflow-auto rounded-card border border-line bg-surface p-1.5 shadow-[0_18px_40px_-18px_rgba(11,11,11,0.25)]"
           >
             {items.map((o, i) => (
               <li
@@ -79,7 +79,7 @@ export default function Dropdown({ label, value, options, onChange, allLabel, cl
                 <span className="whitespace-nowrap">{o.label}</span>
                 <span className="flex items-center gap-2">
                   {o.count !== null && o.count !== undefined && <span className="t-mono text-xs text-ink-3">{o.count}</span>}
-                  {o.value === value && <Check size={15} strokeWidth={1.5} className="text-accent" />}
+                  {o.value === value && <Check size={15} strokeWidth={1.75} className="text-ink" />}
                 </span>
               </li>
             ))}

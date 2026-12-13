@@ -8,6 +8,7 @@ import { shortDate } from '../../lib/format.js';
 const BUSY_TEXT = {
   laedt: 'Liest das Album…',
   bilder: 'Speichert die Fotos…',
+  freistellen: 'Stellt das Titelbild frei…',
   ki: 'KI liest Daten und Größentabelle…',
 };
 
@@ -46,8 +47,14 @@ export default function ImportStatus({ entry, onRetry, aiReady = true, onSetting
     );
   }
 
+  const cutoutNote = imp.cutout === 'fehler' ? <p className="mb-4 text-[13px] text-ink-3">Titelbild nicht freigestellt: {imp.cutoutError}</p> : null;
   if (imp.state === 'fertig' && imp.aiAt) {
-    return <p className="t-label mb-4 text-ink-3">Einmal ausgelesen{imp.model ? ` mit ${imp.model}` : ''} am {shortDate(imp.aiAt)}</p>;
+    return (
+      <>
+        <p className="t-label mb-4 text-ink-3">Einmal ausgelesen{imp.model ? ` mit ${imp.model}` : ''} am {shortDate(imp.aiAt)}</p>
+        {cutoutNote}
+      </>
+    );
   }
-  return null;
+  return cutoutNote;
 }

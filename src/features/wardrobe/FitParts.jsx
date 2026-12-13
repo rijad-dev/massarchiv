@@ -75,9 +75,9 @@ export function ChartTable({ chart, ownedSize, onSelectSize, onToggleKind }) {
                 <tr
                   key={`${size}-${si}`}
                   onClick={onSelectSize ? () => onSelectSize(size) : undefined}
-                  className={`${onSelectSize ? 'cursor-pointer hover:bg-canvas' : ''} ${own ? 'bg-accent-tint text-accent' : ''} border-t border-line`}
+                  className={`${onSelectSize && !own ? 'cursor-pointer hover:bg-canvas' : ''} ${own ? 'bg-ink text-white' : ''} border-t border-line`}
                 >
-                  <td className={`t-mono sticky left-0 px-3 py-2 ${own ? 'bg-[#e9e8f4]' : 'bg-surface'}`}>{size}{own ? ' ·' : ''}</td>
+                  <td className={`t-mono sticky left-0 px-3 py-2 ${own ? 'bg-ink' : 'bg-surface'}`}>{size}{own ? ' ·' : ''}</td>
                   {chart.columns.map((col, ci) => (
                     <td key={ci} className={`t-mono px-3 py-2 ${flagged.has(`${ci}|${size}`) ? 'bg-loose-tint text-loose' : ''} ${col.ignored ? 'text-ink-3' : ''}`}>
                       {chart.values?.[si]?.[ci] || ''}

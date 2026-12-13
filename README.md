@@ -44,6 +44,8 @@ Die Rechnung ist ein kleines, erklärbares Modell und läuft komplett **lokal**.
 - **Seller:** alle Yupoo-Seller an einem Ort. Links einzeln oder viele auf einmal einfügen, suchen, nach Schlagworten filtern, Notizen. Bis zu fünf Favoriten: Ihre neuen Alben zeigt eine Leiste oben, Maßarchiv schaut alle 20 Minuten nach, solange es läuft.
 - **Leinwand:** Ein Klick öffnet den Seller in Maßarchiv. Die App lädt die Seite selbst und zeigt sie ohne Yupoos Skripte: Alben, Kategorien, Seitenwechsel und die Suche im Seller funktionieren, Links zu Taobao, Weidian oder Agenten öffnen im normalen Browser.
 - **Stern:** Im Album legt der Stern das Teil auf die Wunschliste. Einmalig übernimmt Maßarchiv Titel, Text, Album- und Shop-Links (auch aus Yupoos Weiterleitungen), speichert bis zu 40 Fotos lokal und lässt die KI Kategorie, Marke, Name, Material und die Größentabelle lesen. Steht die Tabelle im Albumtext, liest die App sie ohne KI.
+- **Bildansicht:** Ein Klick aufs Hauptbild im Panel oder auf ein Albumfoto in der Leinwand öffnet das Bild groß. Es fliegt aus seinem Platz, biegt sich dabei leicht und federt flach aus, ebenso beim Blättern mit Pfeiltasten oder Wischen. Esc schließt zurück ins Bild; bei „Bewegung reduzieren“ wird nur überblendet.
+- **Freistellen:** Beim Stern und bei „Neues Teil“ verliert das Titelbild seinen Hintergrund: Boden, Wand und Bügel fallen weg, bei Fotos mit Model bleibt das Model. Das Original bleibt in den Bildern, im Panel geht es auch per Knopf. Rechnet lokal, auf einer Nvidia-GPU in rund zwei Sekunden pro Bild.
 - **Steckbrief:** optionale Maßband-Werte für Shops mit Körpermaß-Tabellen, Längen-Vorliebe und die gelernten Fenster.
 - **Papierkorb** (30 Tage), **Backup** als JSON-Datei (Fotos eingebettet, API-Keys nie), **Browser** frei wählbar.
 
@@ -67,6 +69,17 @@ Ohne KI funktioniert alles: Tabellen tippst du ein oder fügst sie als Text ein.
 Bekannter Fehler: Das Auslesen mit den aktuellen Claude-Modellen scheitert noch an einer Einstellung; die Behebung folgt.
 
 Für Ollama: `ollama pull qwen2.5vl:7b`. Cloud-Anbieter lesen Tabellen deutlich zuverlässiger.
+
+### Freistellen einrichten (optional)
+
+Maßarchiv nutzt BiRefNet über ONNX Runtime in einer eigenen Python-Umgebung (Python ab 3.12). Für die GPU braucht es eine Nvidia-Karte mit CUDA 13 und cuDNN 9; ohne sie rechnet die CPU, deutlich langsamer.
+
+```powershell
+py -3.14 -m venv "$env:LOCALAPPDATA\Massarchiv\cutout-venv"
+& "$env:LOCALAPPDATA\Massarchiv\cutout-venv\Scripts\python.exe" -m pip install -r scripts/cutout-requirements.txt
+```
+
+Das Modell `birefnet-general.onnx` (rund 1 GB) sucht Maßarchiv unter `~/.rembg/models/birefnet-general/`, `~/.rembg/models/` und `~/.u2net/`. Andere Orte: `MASSARCHIV_CUTOUT_PYTHON` (Python der Umgebung), `MASSARCHIV_CUTOUT_MODEL` (Modelldatei), `MASSARCHIV_CUDA_BIN` (Ordner mit den CUDA- und cuDNN-DLLs, sonst sucht der Arbeiter das CUDA-Toolkit selbst). Die Einstellungen zeigen, ob GPU, CPU oder was noch fehlt. Der Arbeiter startet beim ersten Bild und beendet sich nach fünf Minuten Leerlauf.
 
 ## Entwicklung
 
@@ -104,6 +117,7 @@ Express (server/, nur 127.0.0.1:4215)
    ├── uploads/: Fotos, verwaiste wandern nach uploads-trash/
    ├── llm/: Auslesen, Chat und Modell-Liste über Ollama, Anthropic, OpenAI, Gemini
    ├── wishlist/: einmaliges Auslesen nach dem Stern (setzt nach Neustart fort)
+   ├── cutout/: Freistellen über einen Python-Arbeiter (ONNX Runtime, CUDA oder CPU)
    └── drops/: neue Alben der Favoriten
 Leinwand-Server (server/web/, nur 127.0.0.1:4216, eigene Herkunft, nur lesend)
    └── yupoo/: Seller-Seiten, Fotos und Gestaltung abrufen und umschreiben
@@ -111,13 +125,13 @@ shared/: Passform-Engine, Schema, Migration, Filter, Yupoo-Adressen, Modell-Kata
 ```
 
 - **Local-first:** Der Server bindet nur an `127.0.0.1`, prüft Host- und Origin-Header (Schutz vor DNS-Rebinding und CSRF) und startet nur bekannte Browser-Programme.
-- **Leinwand:** Yupoo verbietet das Einbetten seiner Seiten. Ein zweiter, nur lesender Server lädt sie deshalb selbst, entfernt Skripte, Handler und Einbettungen, schreibt Links und Fotos um und erlaubt per CSP genau ein kleines Brückenskript. Das iframe läuft in einer Sandbox ohne Zugriff auf die Daten der App. Abgerufen wird nur bei Yupoo-Sellern, `photo.yupoo.com` und `s.yupoo.com`; jede Weiterleitung wird neu geprüft.
+- **Leinwand:** Yupoo verbietet das Einbetten seiner Seiten. Ein zweiter, nur lesender Server lädt sie deshalb selbst, entfernt Skripte, Handler und Einbettungen, schreibt Links und Fotos um und erlaubt per CSP genau ein kleines Brückenskript. Das iframe läuft in einer Sandbox ohne Zugriff auf die Daten der App. Abgerufen wird nur bei Yupoo-Sellern, `photo.yupoo.com` und `s.yupoo.com`; jede Weiterleitung wird neu geprüft. Klickt man ein Albumfoto an, meldet die Brücke nur Nummer und Lage; die Adresse nimmt die App aus der Foto-Liste, die der Server beim Umschreiben erstellt hat. Für die Bildansicht gibt `/img` Fotos per CORS heraus, aber nur an die App selbst.
 - **Daten:** JSON-Blobs in SQLite, an der Grenze validiert (`shared/schema.js`), mit Schemaversion für Migrationen. Defekte Zeilen werden übersprungen und gemeldet.
 - **Offline-fähig:** Schriften liegen im Projekt (Questrial und Geist Mono, beide SIL Open Font License); mit Ollama läuft auch die KI offline.
 
 ## Datenschutz
 
-Körpermaße und Fotos sind sensible Daten. Deshalb: keine Cloud-Speicherung, keine Telemetrie, Server nur auf localhost. Datenbank, Fotos und Backups bleiben im Projektordner und sind gitignored. Die Passform-Rechnung läuft vollständig lokal.
+Körpermaße und Fotos sind sensible Daten. Deshalb: keine Cloud-Speicherung, keine Telemetrie, Server nur auf localhost. Datenbank, Fotos und Backups bleiben im Projektordner und sind gitignored. Die Passform-Rechnung und das Freistellen laufen vollständig lokal.
 
 Nur wenn du einen Cloud-Anbieter einrichtest, verlassen Daten den Rechner:
 

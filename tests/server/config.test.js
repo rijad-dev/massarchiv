@@ -19,4 +19,17 @@ describe('Konfiguration', () => {
   it('wählt bei Port 0 (Tests) auch für die Seller-Ansicht einen freien Port', () => {
     expect(loadConfig({ MASSARCHIV_PORT: '0' }).webPort).toBe(0);
   });
+
+  it('begrenzt den Yupoo-Cache auf 400 MB, einstellbar in vernünftigen Grenzen', () => {
+    const MB = 1024 * 1024;
+    expect(loadConfig({}).cacheMaxBytes).toBe(400 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: '1000' }).cacheMaxBytes).toBe(1000 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: '5' }).cacheMaxBytes).toBe(20 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: '999999' }).cacheMaxBytes).toBe(20000 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: 'viel' }).cacheMaxBytes).toBe(400 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: '' }).cacheMaxBytes).toBe(400 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: ' ' }).cacheMaxBytes).toBe(400 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: '0' }).cacheMaxBytes).toBe(20 * MB);
+    expect(loadConfig({ MASSARCHIV_CACHE_MB: '-5' }).cacheMaxBytes).toBe(20 * MB);
+  });
 });

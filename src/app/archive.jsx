@@ -225,12 +225,39 @@ export function ArchiveProvider({ children }) {
     toast.show('Zurück auf der Wunschliste', { key: `wish:${entry.id}`, action: { label: 'Rückgängig', onClick: () => persistHistory(entry).catch(() => {}) } });
   }, [toast, persistHistory]);
 
+  // Endgültig löschen mit Rückgängig. Die Fotos bleiben dabei liegen: Das
+  // Aufräumen läuft frühestens 30 s nach einer Änderung.
+  const deleteWish = useCallback(async (entry) => {
+    patch('history', (list) => list.filter((x) => x.id !== entry.id));
+    try {
+      await api.del(`/api/history/${entry.id}`);
+      toast.show('Endgültig gelöscht', { key: `wish:${entry.id}`, action: { label: 'Rückgängig', onClick: () => persistHistory(entry).catch(() => {}) } });
+    } catch (e) {
+      patch('history', (list) => upsert(list, entry));
+      fail(e);
+    }
+  }, [toast, fail, persistHistory]);
+
   const deleteHistory = useCallback(async (id) => {
     try {
       await api.del(`/api/history/${id}`);
       patch('history', (list) => list.filter((x) => x.id !== id));
     } catch (e) {
       fail(e);
+    }
+  }, [fail]);
+
+  // Hintergrund eines Bildes entfernen (GPU über den Server). Das Ergebnis
+  // ersetzt das Teil in der Liste; quiet unterdrückt Fehlermeldungen (für das
+  // automatische Freistellen nach „Neues Teil“).
+  const cutoutImage = useCallback(async (kind, entity, url, { quiet = false } = {}) => {
+    try {
+      const saved = await api.post('/api/cutout', { kind, id: entity.id, url }, { timeout: 200_000 });
+      patch(kind === 'wardrobe' ? 'wardrobe' : 'history', (list) => upsert(list, saved));
+      return saved;
+    } catch (e) {
+      if (!quiet) fail(e);
+      return null;
     }
   }, [fail]);
 
@@ -368,10 +395,10 @@ export function ArchiveProvider({ children }) {
 
   const value = useMemo(() => ({
     status, error, ...data, reload: load, focusId, setFocusId, highlightId, highlight,
-    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory,
+    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage,
     starAlbum, unstarWish, retryImport, readChart,
     saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings,
-  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, starAlbum, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
+  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, starAlbum, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
 
   return <ArchiveContext.Provider value={value}>{children}</ArchiveContext.Provider>;
 }

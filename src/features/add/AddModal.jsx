@@ -18,6 +18,7 @@ import { normalizeChart } from '../../../shared/fit/chart.js';
 import { predictFit } from '../../../shared/fit/predict.js';
 import { isModeled } from '../../../shared/fit/feedback.js';
 import { compactCheck } from '../../../shared/migrate.js';
+import { getCutoutStatus } from '../../lib/cutout.js';
 
 const ROLE_LABEL = { produkt: 'Produktfoto', tabelle: 'Tabelle', beschreibung: 'Beschreibung', sonstiges: 'Bild' };
 const EMPTY_FIELDS = { brand: '', name: '', category: 'T-Shirt', material: '', productNote: '', links: [], colors: [] };
@@ -35,7 +36,7 @@ function Field({ label, children, loading }) {
 }
 
 export default function AddModal({ initialFiles = [], onClose, onOpenSettings, onAdded }) {
-  const { wardrobe, profile, settings, saveGarment, saveHistory } = useArchive();
+  const { wardrobe, profile, settings, saveGarment, saveHistory, cutoutImage } = useArchive();
   const toast = useToast();
   const [images, setImages] = useState([]);
   const [fields, setFields] = useState(EMPTY_FIELDS);
@@ -154,11 +155,21 @@ export default function AddModal({ initialFiles = [], onClose, onOpenSettings, o
     chart,
   });
 
+  // Im selben Schritt wie das Speichern: Ist ein Produktfoto dabei, bekommt
+  // es im Hintergrund den Hintergrund entfernt (wenn eingerichtet).
+  const autoCutout = async (kind, entity, media) => {
+    const product = media.images.find((i) => i.kind === 'produkt');
+    if (!product || !(await getCutoutStatus()).available) return;
+    cutoutImage(kind, entity, product.url, { quiet: true });
+  };
+
   const remember = async () => {
     setSaving(true);
     try {
       const media = await uploadAll();
-      await saveHistory({ id: uid(), schemaVersion: 2, date: new Date().toISOString(), ...base(), ...media, check: verdict ? compactCheck(verdict) : null });
+      const entry = { id: uid(), schemaVersion: 2, date: new Date().toISOString(), ...base(), ...media, check: verdict ? compactCheck(verdict) : null };
+      await saveHistory(entry);
+      autoCutout('history', entry, media);
       onClose();
     } catch (e) {
       toast.show(e.message, { tone: 'error' });
@@ -190,6 +201,7 @@ export default function AddModal({ initialFiles = [], onClose, onOpenSettings, o
         ...(verdict?.hasBasis ? { origin: { predictedSize: verdict.recommended, verdict: rec?.verdict ?? null, confidence: verdict.confidence, engineVersion: verdict.engineVersion, at: now } } : {}),
       };
       await saveGarment(garment, { quiet: true });
+      autoCutout('wardrobe', garment, media);
       setDone(true);
       setTimeout(() => {
         onClose();
@@ -218,7 +230,7 @@ export default function AddModal({ initialFiles = [], onClose, onOpenSettings, o
         <input className="input h-9 w-40" value={buySize} onChange={(e) => setBuySize(e.target.value)} placeholder="Größe" aria-label="Gekaufte Größe" />
       )}
       <button type="button" className="btn" onClick={() => setBuying(false)}>Zurück</button>
-      <motion.button layout type="button" className="btn btn-accent btn-dot" disabled={!buySize || saving} onClick={buy}>
+      <motion.button layout type="button" className="btn btn-accent" disabled={!buySize || saving} onClick={buy}>
         {done ? <><Check size={16} strokeWidth={1.75} /> Hinzugefügt</> : 'In die Garderobe'}
       </motion.button>
     </>
@@ -226,7 +238,7 @@ export default function AddModal({ initialFiles = [], onClose, onOpenSettings, o
     <>
       <button type="button" className="btn mr-auto" onClick={close}>Abbrechen</button>
       <button type="button" className="btn" disabled={!canSave} onClick={remember}>Auf die Wunschliste</button>
-      <button type="button" className="btn btn-accent btn-dot" disabled={!canSave} onClick={() => { setBuySize(verdict?.recommended ?? ''); setBuying(true); }}>Gekauft: in Garderobe</button>
+      <button type="button" className="btn btn-accent" disabled={!canSave} onClick={() => { setBuySize(verdict?.recommended ?? ''); setBuying(true); }}>Gekauft: in Garderobe</button>
     </>
   );
 
@@ -249,7 +261,7 @@ export default function AddModal({ initialFiles = [], onClose, onOpenSettings, o
           ) : (
             <div className="grid grid-cols-2 gap-2">
               {images.map((img) => (
-                <figure key={img.id} className="group relative aspect-square overflow-hidden rounded-lg bg-tile">
+                <figure key={img.id} className="group relative aspect-square overflow-hidden rounded-lg border border-line bg-surface">
                   <img src={img.dataUrl} alt="" className="h-full w-full object-contain" />
                   <figcaption className="t-label absolute left-2 top-2 rounded bg-surface px-1.5 py-1">{ROLE_LABEL[img.role]}</figcaption>
                   <button type="button" className="btn btn-sm btn-icon absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100" onClick={() => setImageList(imagesRef.current.filter((x) => x.id !== img.id))} aria-label="Bild entfernen">

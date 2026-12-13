@@ -2,6 +2,8 @@
 // auf dem Server das Album einmal aus:
 //   1. Album lesen (Titel, Text, Fotos, Links aus Text und Weiterleitungen)
 //   2. Fotos speichern (mittlere Größe, bis zu 40, erstes Foto = Titelbild)
+//   2b. Titelbild freistellen (GPU, einmalig): Der Freisteller wird Titelbild,
+//      das Original bleibt in den Bildern. Ein Fehler stoppt den Import nicht.
 //   3. KI, einmalig: erstes Foto scharf plus Vorschauen der übrigen (Kategorie,
 //      Marke, Name, Material, welche Fotos Tabelle und Etikett zeigen), dann nur
 //      Tabelle und Etikett scharf. Steht die Tabelle im Albumtext, reicht das.
@@ -44,7 +46,7 @@ const modelOf = (llm) => llm.model || DEFAULT_MODELS[llm.provider] || '';
 // Albumtitel ohne Preis als vorläufiger Name.
 const titleName = (title) => String(title ?? '').replace(/[￥¥]\s*\d+([.,]\d+)?|\d+\s*元/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
 
-export function createImporter({ store, yupoo, uploadsDir, fetchImpl, now = () => new Date().toISOString(), maxPhotos = MAX_PHOTOS }) {
+export function createImporter({ store, yupoo, uploadsDir, fetchImpl, cutout = null, now = () => new Date().toISOString(), maxPhotos = MAX_PHOTOS }) {
   const queue = [];
   let running = null;
 
@@ -105,6 +107,25 @@ export function createImporter({ store, yupoo, uploadsDir, fetchImpl, now = () =
     return save(e, { images: saved.map((img) => ({ ...img, kind: 'sonstiges', group: 'galerie' })), thumbnail: saved[0].url, import: { ...imp(e), step: null } });
   }
 
+  // Titelbild freistellen. Läuft einmal (import.cutout), ohne Einrichtung
+  // wird es übersprungen, ein Fehler bleibt am Eintrag stehen.
+  async function cutoutCover(e) {
+    if (!cutout?.status().available) return save(e, { import: { ...imp(e), cutout: 'aus' } });
+    const cover = e.thumbnail ?? e.images?.[0]?.url;
+    if (!cover?.startsWith('/uploads/')) return save(e, { import: { ...imp(e), cutout: 'aus' } });
+    e = await save(e, { import: { ...imp(e), state: 'freistellen', step: null, error: null } });
+    const name = `${newId()}.webp`;
+    try {
+      const r = await cutout.run(path.join(uploadsDir, path.basename(cover)), path.join(uploadsDir, name));
+      const url = `/uploads/${name}`;
+      const images = [{ url, kind: 'freigestellt', group: 'galerie', from: cover }, ...(e.images ?? [])].slice(0, maxPhotos);
+      return save(e, { images, thumbnail: url, import: { ...imp(e), cutout: 'fertig', cutoutBy: r.provider ?? null } });
+    } catch (error) {
+      fs.rmSync(path.join(uploadsDir, name), { force: true });
+      return save(e, { import: { ...imp(e), cutout: 'fehler', cutoutError: friendly(error) } });
+    }
+  }
+
   async function readWithAi(e, llm) {
     const urls = e.source.photoUrls.slice(0, maxPhotos);
     // Welche Albumposition steckt hinter jedem gesendeten Bild (fehlende
@@ -142,6 +163,7 @@ export function createImporter({ store, yupoo, uploadsDir, fetchImpl, now = () =
     try {
       if (!e.source.photoUrls?.length) e = await readAlbum(await save(e, { import: { ...imp(e), state: 'laedt', error: null } }));
       if (!(e.images ?? []).length) e = await savePhotos(await save(e, { import: { ...imp(e), state: 'bilder', error: null } }));
+      if (!imp(e).cutout) e = await cutoutCover(e);
       const llm = (await store.getAppSettings()).llm ?? {};
       if (!imp(e).aiAt && hasAi(llm)) {
         e = await save(e, { import: { ...imp(e), state: 'ki', step: null, error: null } });

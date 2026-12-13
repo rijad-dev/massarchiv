@@ -7,14 +7,13 @@ import { AnimatePresence } from 'motion/react';
 import { Search, X, Star } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
-import { DisplayTitle, BracketLabel } from '../../ui/parts.jsx';
+import { PageHead } from '../../ui/parts.jsx';
 import Dropdown from '../../ui/Dropdown.jsx';
 import { useViewFilters } from '../wardrobe/FilterBar.jsx';
 import SellerRow from './SellerRow.jsx';
 import AddSellers from './AddSellers.jsx';
 import Hotbar from './Hotbar.jsx';
 import { filterSellers, tagCounts, favoriteCount, MAX_FAVORITES } from '../../../shared/sellers.js';
-import { plural } from '../../lib/format.js';
 
 const DEFAULTS = { query: '', tag: '', sort: 'name', onlyFavorites: false };
 const SORTS = [
@@ -51,27 +50,19 @@ export default function SellerView({ onOpen, onOpenAlbum }) {
   };
 
   return (
-    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[calc(var(--header-h)+24px)]">
-      <section className="mb-8">
-        <div className="mb-5 grid grid-cols-2 items-end border-b border-line pb-3">
-          <BracketLabel index="C">Seller</BracketLabel>
-          <div className="t-label text-right text-ink-2">{plural(sellers.length, 'Seller', 'Seller')} · {favorites} von {MAX_FAVORITES} Favoriten</div>
-        </div>
-        <DisplayTitle lines={['Seller']} />
-        <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-          <p className="max-w-[52ch] text-[17px] leading-snug text-ink-2">Deine Yupoo-Seiten an einem Ort. Ein Klick öffnet sie hier in Maßarchiv, der Stern im Album legt ein Teil auf die Wunschliste.</p>
-          <button type="button" className="btn btn-accent btn-dot" onClick={() => setAdding(true)}>Seller hinzufügen</button>
-        </div>
-      </section>
+    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[var(--page-top)]">
+      <PageHead title="Seller" text="Deine Yupoo-Seiten an einem Ort. Ein Klick öffnet sie hier in Maßarchiv, der Stern im Album legt ein Teil auf die Wunschliste.">
+        <button type="button" className="btn btn-accent" onClick={() => setAdding(true)}>Seller hinzufügen</button>
+      </PageHead>
 
       <Hotbar sellers={sellers} drops={drops} onOpenSeller={(seller, rect) => open(seller, rect)} onOpenAlbum={onOpenAlbum} onSeen={markDropsSeen} onCheck={checkDrops} />
 
       {sellers.length === 0 ? (
-        <div className="grid gap-4 border-t border-line pt-8 md:grid-cols-2">
+        <div className="grid gap-4 pt-4 md:grid-cols-2">
           <p className="t-h2 max-w-[20ch]">Noch keine Seller.</p>
           <div>
             <p className="text-ink-2">Füg deine Yupoo-Links ein, gern alle auf einmal. Maßarchiv erkennt die Seller und legt sie hier an.</p>
-            <button type="button" className="btn btn-accent btn-dot mt-4" onClick={() => setAdding(true)}>Links einfügen</button>
+            <button type="button" className="btn btn-accent mt-4" onClick={() => setAdding(true)}>Links einfügen</button>
           </div>
         </div>
       ) : (
@@ -88,7 +79,7 @@ export default function SellerView({ onOpen, onOpenAlbum }) {
               </label>
               <Dropdown label="Schlagwort" allLabel="Alle Schlagworte" value={tag} options={[...tags.entries()].map(([t, n]) => ({ value: t, label: t, count: n }))} onChange={set('tag')} />
               <Dropdown label="Sortierung" allLabel="Name" value={filters.sort === 'name' ? '' : filters.sort} options={SORTS} onChange={(v) => set('sort')(v || 'name')} />
-              <button type="button" aria-pressed={filters.onlyFavorites} onClick={() => set('onlyFavorites')(!filters.onlyFavorites)} className={`btn col-span-2 md:col-span-1 ${filters.onlyFavorites ? 'border-[var(--accent-tint-2)] bg-accent-tint text-accent' : ''}`}>
+              <button type="button" aria-pressed={filters.onlyFavorites} onClick={() => set('onlyFavorites')(!filters.onlyFavorites)} className={`btn col-span-2 md:col-span-1 ${filters.onlyFavorites ? 'btn-dark' : ''}`}>
                 <Star size={15} strokeWidth={1.5} fill={filters.onlyFavorites ? 'currentColor' : 'none'} /> Nur Favoriten
               </button>
             </div>

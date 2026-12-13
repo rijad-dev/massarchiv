@@ -7,7 +7,6 @@ import { useArchive } from './archive.jsx';
 import { wishStatus } from '../../shared/wishlist.js';
 import { useSmoothScroll, scrollToTop } from './scroll.js';
 import { Header, BottomBar, ProgressLine } from '../features/shell/Shell.jsx';
-import MenuOverlay from '../features/shell/MenuOverlay.jsx';
 import WardrobeView from '../features/wardrobe/WardrobeView.jsx';
 import WishlistView from '../features/wishlist/WishlistView.jsx';
 import SellerView from '../features/sellers/SellerView.jsx';
@@ -55,7 +54,7 @@ export class ErrorBoundary extends Component {
     if (!this.state.error) return this.props.children;
     return (
       <main className="mx-auto grid min-h-[100dvh] max-w-[900px] content-center gap-4 px-6">
-        <span className="t-label text-ink-3">[!] Fehler</span>
+        <span className="t-label text-ink-3">Fehler</span>
         <h1 className="t-h1">Da ist etwas schiefgelaufen.</h1>
         <p className="text-ink-2">{String(this.state.error?.message ?? this.state.error)}</p>
         <button type="button" className="btn btn-dark self-start" onClick={() => window.location.reload()}>Neu laden</button>
@@ -70,7 +69,7 @@ const imageFiles = (list) => [...(list ?? [])].filter((f) => /^image\/(jpeg|png|
 
 function Loading() {
   return (
-    <main className="mx-auto max-w-[1680px] px-4 pt-[calc(var(--header-h)+24px)]" aria-busy="true">
+    <main className="mx-auto max-w-[1680px] px-4 pt-[var(--page-top)]" aria-busy="true">
       <div className="skeleton mb-6 h-4 w-48" />
       <div className="skeleton mb-10 h-[12vw] w-3/4" />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="skeleton aspect-[4/5]" />)}</div>
@@ -81,7 +80,7 @@ function Loading() {
 function ServerDown({ error, onRetry }) {
   return (
     <main className="mx-auto grid min-h-[100dvh] max-w-[900px] content-center gap-4 px-6">
-      <span className="t-label text-ink-3">[!] Keine Verbindung</span>
+      <span className="t-label text-ink-3">Keine Verbindung</span>
       <h1 className="t-h1">Der lokale Server antwortet nicht.</h1>
       <p className="max-w-[56ch] text-ink-2">Maßarchiv speichert alles auf deinem Rechner und braucht dafür den Server. Starte die App über den Launcher oder mit „npm start“. Meldung: {error?.message}</p>
       <button type="button" className="btn btn-dark self-start" onClick={onRetry}>Erneut versuchen</button>
@@ -93,7 +92,6 @@ export default function App() {
   useSmoothScroll();
   const { status, error, reload, wardrobe, history, trash, sellers, drops, highlight, saveSeller, starAlbum, unstarWish } = useArchive();
   const [route, navigate] = useHashRoute();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [addFiles, setAddFiles] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
   // Offene Leinwand: { url, rect, key }. rect ist die Zeile, aus der sie wächst.
@@ -165,10 +163,8 @@ export default function App() {
 
   const wishCount = history.filter((h) => wishStatus(h) === 'wunsch').length;
   const counts = { wardrobe: wardrobe.length, wishlist: wishCount, sellers: sellers.length, newDrops: drops.filter((d) => !d.seenAt).length };
+  // Nebenseiten im kleinen Menü; die Hauptbereiche stehen in der Leiste.
   const menuItems = [
-    { route: 'garderobe', label: 'Garderobe', count: wardrobe.length },
-    { route: 'wunschliste', label: 'Wunschliste', count: wishCount },
-    { route: 'seller', label: 'Seller', count: sellers.length },
     { route: 'steckbrief', label: 'Steckbrief' },
     { route: 'papierkorb', label: 'Papierkorb', count: trash.length },
     { route: 'einstellungen', label: 'Einstellungen' },
@@ -177,7 +173,7 @@ export default function App() {
 
   return (
     <>
-      <Header route={route} onNavigate={navigate} counts={counts} onMenu={() => setMenuOpen(true)} onAdd={() => openAdd([])} />
+      <Header route={route} onNavigate={navigate} counts={counts} menuItems={menuItems} onAdd={() => openAdd([])} />
       {status === 'loading' ? <Loading /> : (
         <>
           {route === 'garderobe' && <WardrobeView onAdd={() => openAdd([])} />}
@@ -188,10 +184,9 @@ export default function App() {
           {route === 'einstellungen' && <SettingsView />}
         </>
       )}
-      <BottomBar onMenu={() => setMenuOpen(true)} onAdd={() => openAdd([])} onChat={() => setChatOpen(true)} />
+      <BottomBar route={route} menuItems={menuItems} onNavigate={navigate} onAdd={() => openAdd([])} onChat={() => setChatOpen(true)} />
       <ProgressLine />
       <AnimatePresence>
-        {menuOpen && <MenuOverlay key="menu" items={menuItems} onNavigate={navigate} onClose={() => setMenuOpen(false)} />}
         {addFiles && (
           <AddModal
             key="add"

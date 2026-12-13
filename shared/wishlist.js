@@ -12,10 +12,11 @@ export const DISMISS_REASONS = {
   'gefaellt-nicht': 'Gefällt nicht',
 };
 
-// laedt: Album wird gelesen · bilder: Fotos werden gespeichert · ki: KI liest
-// aus · fertig · ohne-ki: kein Anbieter eingerichtet · fehler
-export const IMPORT_STATES = ['laedt', 'bilder', 'ki', 'fertig', 'ohne-ki', 'fehler'];
-const BUSY = new Set(['laedt', 'bilder', 'ki']);
+// laedt: Album wird gelesen · bilder: Fotos werden gespeichert ·
+// freistellen: Titelbild bekommt den Hintergrund entfernt · ki: KI liest aus ·
+// fertig · ohne-ki: kein Anbieter eingerichtet · fehler
+export const IMPORT_STATES = ['laedt', 'bilder', 'freistellen', 'ki', 'fertig', 'ohne-ki', 'fehler'];
+const BUSY = new Set(['laedt', 'bilder', 'freistellen', 'ki']);
 
 export function wishStatus(entry) {
   return entry?.status === 'aussortiert' ? 'aussortiert' : 'wunsch';

@@ -2,6 +2,8 @@
 // App starten, regelmäßige Aufgaben planen, sauber herunterfahren.
 
 import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { loadConfig } from './config.js';
 import { openStore } from './db.js';
 import { createApp } from './app.js';
@@ -10,8 +12,11 @@ import { createBackups } from './backup.js';
 import { llmRouter } from './routes/llm.js';
 import { sellersRouter } from './routes/sellers.js';
 import { createYupooClient } from './yupoo/client.js';
+import { createDiskCache } from './yupoo/cache.js';
 import { createWebApp } from './web/app.js';
 import { createImporter } from './wishlist/importer.js';
+import { resolveCutoutSetup, createCutoutEngine } from './cutout/engine.js';
+import { cutoutRouter } from './routes/cutout.js';
 import { wishlistRouter } from './routes/wishlist.js';
 import { createDropWatcher } from './drops/watcher.js';
 import { dropsRouter } from './routes/drops.js';
@@ -31,8 +36,22 @@ await migrateIfNeeded({ store, config });
 
 let port = config.port;
 let webPort = config.webPort;
-const yupoo = createYupooClient();
-const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir });
+const yupoo = createYupooClient({
+  diskCache: createDiskCache({
+    dir: path.join(config.cacheDir, 'yupoo'),
+    maxBytes: config.cacheMaxBytes,
+    onError: (error) => console.error('Yupoo-Cache auf der Platte nicht nutzbar:', error.message),
+  }),
+});
+// Freistellen über den Python-Arbeiter (GPU, sonst CPU). Er startet erst beim
+// ersten Bild und beendet sich nach Leerlauf. Meldungen von ONNX Runtime auf
+// stderr nur, wenn es wirklich klemmt.
+const cutoutEngine = createCutoutEngine({
+  setup: resolveCutoutSetup(),
+  script: path.join(config.root, 'scripts', 'cutout_worker.py'),
+  log: (line) => { if (/error|traceback|fehler/i.test(line)) console.warn('Freistellen:', line.slice(0, 300)); },
+});
+const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir, cutout: cutoutEngine });
 const watcher = createDropWatcher({ store, yupoo });
 
 // Herkünfte, die die Leinwand einbetten dürfen: die App selbst und der Vite-Dev-Server.
@@ -40,14 +59,19 @@ const appOrigins = () => [
   ...['localhost', '127.0.0.1', '[::1]'].map((h) => `http://${h}:${port}`),
   ...[5173, 5174].flatMap((p) => [`http://localhost:${p}`, `http://127.0.0.1:${p}`]),
 ];
+// Schlüssel der Leinwand, neu bei jedem Start. Nur die App kennt ihn (die
+// API ist gegen fremde Herkünfte geschützt), fremde Seiten bekommen von der
+// Leinwand ohne ihn nichts.
+const webKey = crypto.randomBytes(16).toString('hex');
 const webInfo = express.Router();
-webInfo.get('/web-origin', (req, res) => res.json({ origin: `http://127.0.0.1:${webPort}` }));
+webInfo.get('/web-origin', (req, res) => res.set('Cache-Control', 'no-store').json({ origin: `http://127.0.0.1:${webPort}`, key: webKey }));
 
 const app = createApp({ config, store, getPort: () => port, extraRouters: [
   llmRouter({ store }),
   sellersRouter({ store, onFavorite: (seller) => watcher.onFavorite(seller) }),
   dropsRouter({ store, watcher }),
   wishlistRouter({ importer }),
+  cutoutRouter({ store, engine: cutoutEngine, uploadsDir: config.uploadsDir }),
   webInfo,
 ] });
 const { dailyBackup } = createBackups({ store, dir: config.backupsDir });
@@ -82,7 +106,7 @@ setInterval(housekeeping, SIX_HOURS).unref();
 
 // Leinwand-Server: eigener Port, nur Loopback. Ist der Port belegt, nimmt er
 // einen freien; die App fragt die Adresse über /api/web-origin ab.
-const webApp = createWebApp({ client: yupoo, getWebPort: () => webPort, getAppOrigins: appOrigins });
+const webApp = createWebApp({ client: yupoo, getWebPort: () => webPort, getAppOrigins: appOrigins, key: webKey });
 function listenWeb(p) {
   const s = webApp.listen(p, '127.0.0.1', () => { webPort = s.address().port; });
   s.on('error', (error) => {
@@ -118,6 +142,7 @@ let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
+  cutoutEngine.stop();
   webServer.close();
   server.close(async () => {
     await store.checkpoint().catch(() => {});

@@ -191,3 +191,61 @@ describe('Stern: einmaliges Auslesen eines Albums', () => {
     expect(llmCalls).toHaveLength(1);
   });
 });
+
+describe('Stern: Titelbild freistellen', () => {
+  // Erfundener Freisteller: nur die WebP-Kennung, mehr braucht der Test nicht.
+  const WEBP = Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1');
+  const cutoutDouble = ({ available = true, fail = false } = {}) => {
+    const runs = [];
+    return {
+      runs,
+      status: () => ({ available, provider: 'cuda', reason: available ? null : 'Python-Umgebung fehlt.' }),
+      run: async (input, output) => {
+        runs.push({ input, output });
+        if (fail) throw Object.assign(new Error('Kein Motiv erkannt.'), { status: 422 });
+        fs.writeFileSync(output, WEBP);
+        return { provider: 'cuda', ms: 900, width: 800, height: 1000 };
+      },
+    };
+  };
+
+  it('stellt das Titelbild einmal frei und behält das Original', async () => {
+    const cutout = cutoutDouble();
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    const [e] = await store.getHistory();
+    expect(cutout.runs).toHaveLength(1);
+    expect(e.images).toHaveLength(4);
+    expect(e.images[0]).toMatchObject({ kind: 'freigestellt', from: e.images[1].url });
+    expect(e.images[0].url).toMatch(/^\/uploads\/[0-9a-f]{16}\.webp$/);
+    expect(e.thumbnail).toBe(e.images[0].url);
+    expect(fs.existsSync(path.join(uploadsDir, path.basename(e.images[0].url)))).toBe(true);
+    expect(path.basename(cutout.runs[0].input)).toBe(path.basename(e.images[1].url));
+    expect(e.import).toMatchObject({ state: 'ohne-ki', cutout: 'fertig', cutoutBy: 'cuda' });
+    await importer.retry(e.id);
+    await importer.idle();
+    expect(cutout.runs).toHaveLength(1);
+  });
+
+  it('lässt sich vom Freistellen nicht aufhalten', async () => {
+    const cutout = cutoutDouble({ fail: true });
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    const [e] = await store.getHistory();
+    expect(e.import).toMatchObject({ state: 'ohne-ki', cutout: 'fehler', cutoutError: 'Kein Motiv erkannt.' });
+    expect(e.images).toHaveLength(3);
+    expect(e.thumbnail).toBe(e.images[0].url);
+  });
+
+  it('überspringt es ohne Einrichtung', async () => {
+    const cutout = cutoutDouble({ available: false });
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    const [e] = await store.getHistory();
+    expect(cutout.runs).toHaveLength(0);
+    expect(e.import.cutout).toBe('aus');
+  });
+});

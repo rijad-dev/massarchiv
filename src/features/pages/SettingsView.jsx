@@ -4,11 +4,11 @@
 import React, { useState } from 'react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
-import { DisplayTitle, BracketLabel } from '../../ui/parts.jsx';
+import { PageHead } from '../../ui/parts.jsx';
 import ModelPicker from '../../ui/ModelPicker.jsx';
+import { useCutoutStatus } from '../../lib/cutout.js';
 import { api } from '../../lib/api.js';
 import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
-import { ENGINE_VERSION } from '../../../shared/fit/config.js';
 
 const PROVIDERS = [
   ['anthropic', 'Liest Tabellen zuverlässig, Ergebnis in Sekunden. Braucht einen API-Key.'],
@@ -17,16 +17,34 @@ const PROVIDERS = [
   ['ollama', 'Kostenlos und offline. Kleine Modelle lesen Tabellen öfter falsch.'],
 ];
 
-function Section({ index, title, text, children }) {
+function Section({ title, text, children }) {
   return (
-    <section className="grid gap-6 border-t border-line py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+    <section className="grid gap-6 py-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
       <div>
-        <div className="t-label text-ink-3">[{index}]</div>
-        <h2 className="t-h2 mt-2">{title}</h2>
+        <h2 className="t-h2">{title}</h2>
         {text && <p className="mt-2 max-w-[48ch] text-[15px] text-ink-2">{text}</p>}
       </div>
       <div>{children}</div>
     </section>
+  );
+}
+
+// Stand des Freistellens: GPU, CPU oder was fehlt.
+function CutoutStatus() {
+  const status = useCutoutStatus({ fresh: true });
+  if (!status) return <div className="skeleton h-5 w-64" aria-hidden />;
+  const text = !status.available
+    ? status.reason
+    : status.provider === 'cuda'
+      ? 'Bereit, rechnet auf der GPU (CUDA).'
+      : status.provider === 'cpu'
+        ? 'Rechnet auf der CPU, deutlich langsamer. Für die GPU fehlt onnxruntime-gpu oder das CUDA-Toolkit.'
+        : 'Eingerichtet. Ob GPU oder CPU, zeigt sich beim ersten Bild.';
+  return (
+    <div className="flex flex-col gap-1">
+      <p className={`text-[15px] ${status.available ? 'text-ink' : 'text-loose'}`}>{text}</p>
+      {status.model && <p className="t-mono text-[12px] text-ink-3">Modell: {status.model}</p>}
+    </div>
   );
 }
 
@@ -91,24 +109,20 @@ export default function SettingsView() {
   };
 
   return (
-    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[calc(var(--header-h)+24px)]">
-      <div className="mb-5 grid grid-cols-2 items-end border-b border-line pb-3">
-        <BracketLabel index="E">Einstellungen</BracketLabel>
-        <div className="t-label text-right text-ink-2">Engine {ENGINE_VERSION}</div>
-      </div>
-      <DisplayTitle lines={['Einstellungen']} />
-      <div className="mt-10">
-        <Section index="01" title="Screenshots auslesen" text="Die Größenrechnung läuft immer lokal. An den gewählten Anbieter gehen nur eingefügte Screenshots oder, beim Stern, Albumfotos und Albumtext. Garderobe und Körperdaten nie. Tabellen zu lesen ist keine schwere Aufgabe: Das empfohlene, kleine Modell reicht.">
+    <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[var(--page-top)]">
+      <PageHead title="Einstellungen" />
+      <div>
+        <Section title="Screenshots auslesen" text="Die Größenrechnung läuft immer lokal. An den gewählten Anbieter gehen nur eingefügte Screenshots oder, beim Stern, Albumfotos und Albumtext. Garderobe und Körperdaten nie. Tabellen zu lesen ist keine schwere Aufgabe: Das empfohlene, kleine Modell reicht.">
           <div className="grid gap-2 sm:grid-cols-2">
             {PROVIDERS.map(([id, text]) => (
-              <button key={id} type="button" onClick={() => setForm((f) => ({ ...f, ...modelsFor(id) }))} className={`rounded-card border p-4 text-left transition-colors ${form.provider === id ? 'border-accent bg-accent-tint' : 'border-line bg-surface hover:border-line-strong'}`}>
+              <button key={id} type="button" aria-pressed={form.provider === id} onClick={() => setForm((f) => ({ ...f, ...modelsFor(id) }))} className={`rounded-card border p-4 text-left transition-colors ${form.provider === id ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-line-strong'}`}>
                 <div className="text-[16px]">{PROVIDER_NAMES[id]}</div>
-                <div className="mt-1 text-[13px] text-ink-2">{text}</div>
+                <div className={`mt-1 text-[13px] ${form.provider === id ? 'text-white/70' : 'text-ink-2'}`}>{text}</div>
               </button>
             ))}
           </div>
           {form.provider && (
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-5 grid max-w-[560px] gap-4">
               <ModelPicker
                 provider={form.provider}
                 value={form.model}
@@ -145,14 +159,18 @@ export default function SettingsView() {
             <p className="mt-3 max-w-[60ch] text-[13px] text-loose">Bekannter Fehler: Das Auslesen mit Claude scheitert derzeit an einer Einstellung der neuen Claude-Modelle. Die Behebung folgt in einer späteren Runde; bis dahin OpenAI oder Gemini wählen.</p>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button type="button" className="btn btn-accent btn-dot" disabled={!form.provider} onClick={() => saveLlm()}>Speichern</button>
+            <button type="button" className="btn btn-accent" disabled={!form.provider} onClick={() => saveLlm()}>Speichern</button>
             <button type="button" className="btn" disabled={!llm.provider} onClick={runTest}>Verbindung testen</button>
             {llm.apiKeySet && <button type="button" className="btn btn-ghost text-tight" onClick={() => saveLlm({ apiKey: '' })}>Key entfernen</button>}
             {test && <span className={`text-[14px] ${test.state === 'fehler' ? 'text-tight' : 'text-ink-2'}`}>{test.state === 'läuft' ? 'Teste …' : test.text}</span>}
           </div>
         </Section>
 
-        <Section index="02" title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser.">
+        <Section title="Freistellen" text="Beim Stern und bei „Neues Teil“ verliert das Hauptbild seinen Hintergrund, im Panel geht es auch per Knopf. Rechnet lokal auf deinem Rechner, nichts geht ins Internet.">
+          <CutoutStatus />
+        </Section>
+
+        <Section title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser.">
           <div className="flex flex-wrap gap-2">
             <button type="button" className={`btn ${settings?.browser?.mode !== 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('default')}>Systemstandard</button>
             <button type="button" className={`btn ${settings?.browser?.mode === 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('custom')} disabled={!browserPath.trim()}>Eigener Browser</button>
@@ -163,7 +181,7 @@ export default function SettingsView() {
           </label>
         </Section>
 
-        <Section index="03" title="Sicherung" text="Export als JSON (ohne API-Key). Beim Import wird vorher automatisch gesichert; bei einem Fehler ändert sich nichts.">
+        <Section title="Sicherung" text="Export als JSON (ohne API-Key). Beim Import wird vorher automatisch gesichert; bei einem Fehler ändert sich nichts.">
           <div className="flex flex-wrap gap-2">
             <a className="btn" href="/api/export" download>Sicherung herunterladen</a>
             <label className="btn cursor-pointer">

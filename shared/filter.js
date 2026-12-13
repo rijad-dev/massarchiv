@@ -118,3 +118,17 @@ export function sanitizeFilters(f, fc) {
   if (out.size && !fc.sizes.get(out.size)) out.size = '';
   return out;
 }
+
+// Garderobe und Wunschliste filtern nur noch nach Suche, Sortierung und
+// Kategorie. Werte aus älteren Ständen (Passform, Marke, Größe) fallen weg.
+export function basicFilters(f = {}) {
+  return { category: f.category ?? '', query: f.query ?? '', sort: f.sort ?? 'neu' };
+}
+
+// Kategorie-Tabs in fester Reihenfolge: „Alle“ mit der Summe, dann jede
+// Kategorie mit Treffern.
+export function categoryTabs(order, counts) {
+  const present = order.filter((c) => counts.get(c));
+  const total = present.reduce((n, c) => n + counts.get(c), 0);
+  return [{ value: '', label: 'Alle', count: total }, ...present.map((c) => ({ value: c, label: c, count: counts.get(c) }))];
+}
