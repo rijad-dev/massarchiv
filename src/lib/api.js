@@ -2,10 +2,11 @@
 // verständlicher Meldung (und Liste) zurück, Zeitlimit standardmäßig 30 s.
 
 export class ApiError extends Error {
-  constructor(message, { status, errors } = {}) {
+  constructor(message, { status, errors, data } = {}) {
     super(message);
     this.status = status;
     this.errors = errors ?? [];
+    this.data = data ?? null;
   }
 }
 
@@ -27,7 +28,7 @@ async function request(method, url, body, { signal, timeout = 30_000 } = {}) {
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(data?.error ?? `Fehler ${response.status}`, { status: response.status, errors: data?.errors });
+    throw new ApiError(data?.error ?? `Fehler ${response.status}`, { status: response.status, errors: data?.errors, data });
   }
   return data;
 }

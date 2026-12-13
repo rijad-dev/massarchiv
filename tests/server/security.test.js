@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { hostGuard } from '../../server/security.js';
+import { EXTENSION_ID } from '../../shared/extension.js';
 import { isKnownBrowserExecutable, resolveBrowserExecutable, validateBrowserPath } from '../../browser-launcher.js';
 
-function run(guard, { host, method = 'GET', origin }) {
+function run(guard, { host, method = 'GET', origin, url = '/api/history' }) {
   let status = 200;
   let nexted = false;
-  const req = { headers: { host, origin }, method };
+  const req = { headers: { host, origin }, method, originalUrl: url };
   const res = {
     status(s) { status = s; return this; },
     json() { return this; },
@@ -16,6 +17,15 @@ function run(guard, { host, method = 'GET', origin }) {
 
 describe('hostGuard', () => {
   const guard = hostGuard({ getPort: () => 4215 });
+
+  it('lässt die Maßarchiv-Erweiterung nur auf /api/ext/ schreiben', () => {
+    const ext = `chrome-extension://${EXTENSION_ID}`;
+    expect(run(guard, { host: '127.0.0.1:4215', method: 'POST', origin: ext, url: '/api/ext/page' }).nexted).toBe(true);
+    expect(run(guard, { host: '127.0.0.1:4215', method: 'POST', origin: ext, url: '/api/history' }).status).toBe(403);
+    expect(run(guard, { host: '127.0.0.1:4215', method: 'POST', origin: ext, url: '/api/ext/../history' }).status).toBe(403);
+    expect(run(guard, { host: '127.0.0.1:4215', method: 'POST', origin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', url: '/api/ext/page' }).status).toBe(403);
+    expect(run(guard, { host: '127.0.0.1:4215', method: 'POST', origin: 'https://evil.example', url: '/api/ext/page' }).status).toBe(403);
+  });
 
   it('lässt localhost und 127.0.0.1 mit dem richtigen Port durch', () => {
     expect(run(guard, { host: 'localhost:4215' }).nexted).toBe(true);

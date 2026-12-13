@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Maßarchiv</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <span class="mark">Maßarchiv</span>
+    <span id="conn" class="conn" data-state="pruefe"><i aria-hidden="true"></i><span id="connText">prüft …</span></span>
+  </header>
+
+  <section class="page">
+    <p id="site" class="eyebrow">&nbsp;</p>
+    <h1 id="title" class="title">Seite wird gelesen …</h1>
+  </section>
+
+  <section id="wish" class="card">
+    <div id="grid" class="grid" role="group" aria-label="Bilder der Seite"></div>
+    <p id="pick" class="hint"></p>
+    <button id="send" type="button" class="btn btn-accent wide" disabled>Auf die Wunschliste</button>
+    <p id="msg" class="msg" role="status" aria-live="polite"></p>
+    <button id="open" type="button" class="btn btn-ghost wide" hidden>In Maßarchiv öffnen</button>
+  </section>
+
+  <section class="card">
+    <p class="label">Seite speichern</p>
+    <div class="row">
+      <button id="mhtml" type="button" class="btn" disabled>Als Website <span class="ext">.mhtml</span></button>
+      <button id="md" type="button" class="btn" disabled>Als Text <span class="ext">.md</span></button>
+    </div>
+    <p id="saveMsg" class="msg" role="status" aria-live="polite"></p>
+  </section>
+
+  <details class="foot">
+    <summary>Verbindung · Port <span id="portLabel" class="num">4215</span></summary>
+    <form id="portForm" class="row">
+      <label for="port" class="sr">Port von Maßarchiv</label>
+      <input id="port" class="input num" type="number" min="1024" max="65535" required>
+      <button type="submit" class="btn">Speichern</button>
+    </form>
+  </details>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

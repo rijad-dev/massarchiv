@@ -65,4 +65,20 @@ describe('Prüfung der Wunschliste-Felder', () => {
     const e = { ...full, source: { ...full.source, albumId: '12a' } };
     expect(validateHistoryEntry(e).ok).toBe(false);
   });
+
+  it('nimmt Seiten der Browser-Erweiterung mit eigenen Uploads und Vorschauen', () => {
+    const source = { kind: 'seite', url: 'https://www.kakobuy.com/item/details?url=x', title: 'Jeans', description: 'Text', photoUrls: [] };
+    const images = [{ url: '/uploads/a1.jpg', thumb: '/uploads/a2.jpg', kind: 'sonstiges', group: 'galerie' }];
+    expect(validateHistoryEntry({ ...full, source, images }).ok).toBe(true);
+    expect(validateHistoryEntry({ ...full, source: { ...source, photoUrls: ['https://photo.yupoo.com/x/a/big.jpg'] } }).ok).toBe(false);
+    expect(validateHistoryEntry({ ...full, source, images: [{ ...images[0], thumb: 'https://evil.example/x.jpg' }] }).ok).toBe(false);
+  });
+
+  it('nimmt Weidian als Quelle, aber nur mit Fotos vom Weidian-Bildserver', () => {
+    const source = { kind: 'weidian', url: 'https://weidian.com/item.html?itemID=1234567890', itemId: '1234567890', title: 'Jeans', description: '', photoUrls: ['https://si.geilicdn.com/pcitem1-a_3333_3333.jpg'] };
+    expect(validateHistoryEntry({ ...full, source }).ok).toBe(true);
+    expect(validateHistoryEntry({ ...full, source: { ...source, photoUrls: ['https://photo.yupoo.com/x/a/big.jpg'] } }).ok).toBe(false);
+    expect(validateHistoryEntry({ ...full, source: { ...source, itemId: '12a' } }).ok).toBe(false);
+    expect(validateHistoryEntry({ ...full, source: { ...source, kind: 'irgendwo' } }).ok).toBe(false);
+  });
 });

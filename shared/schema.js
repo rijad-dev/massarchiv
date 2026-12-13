@@ -13,6 +13,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const UPLOAD_URL = /^\/uploads\/[A-Za-z0-9_.-]+$/;
 const YUPOO_PHOTO = /^https:\/\/photo\.yupoo\.com\/[A-Za-z0-9_.~%/-]+$/;
 const ALBUM_ID = /^\d{1,20}$/;
+const ITEM_ID = /^\d{5,20}$/;
+const WEIDIAN_PHOTO = /^https:\/\/([a-z0-9-]+\.)*geilicdn\.com\/[A-Za-z0-9_.~%/-]+$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PROVIDERS = ['ollama', 'anthropic', 'openai', 'gemini'];
 const PRICE_SOURCES = ['weidian', 'hand'];
@@ -52,7 +54,7 @@ function checkLinks(links, errors) {
 function checkImages(images, thumbnail, errors) {
   if (images !== undefined) {
     if (!Array.isArray(images) || images.length > 40) errors.push('Bilder müssen eine Liste mit höchstens 40 Einträgen sein.');
-    else if (images.some((i) => !isObj(i) || !UPLOAD_URL.test(String(i.url)))) errors.push('Jedes Bild braucht eine gültige Upload-Adresse.');
+    else if (images.some((i) => !isObj(i) || !UPLOAD_URL.test(String(i.url)) || (i.thumb != null && !UPLOAD_URL.test(String(i.thumb))))) errors.push('Jedes Bild braucht eine gültige Upload-Adresse.');
   }
   if (thumbnail !== undefined && thumbnail !== null && !UPLOAD_URL.test(String(thumbnail))) {
     errors.push('Das Titelbild braucht eine gültige Upload-Adresse.');
@@ -183,18 +185,24 @@ function checkDismissed(d, errors) {
   optStr(d, 'note', 500, errors, 'Aussortiert-Notiz');
 }
 
+// Quellen: Yupoo-Album, Weidian-Artikel, Seite (Browser-Erweiterung). Ihre
+// Foto-Adressen müssen vom jeweiligen Bildserver stammen.
+// Seiten aus der Browser-Erweiterung bringen ihre Fotos als Uploads mit.
+const SOURCE_PHOTO = { yupoo: YUPOO_PHOTO, weidian: WEIDIAN_PHOTO, seite: /(?!)/ };
+
 function checkSource(s, errors) {
   if (s === undefined || s === null) return;
-  if (!isObj(s) || s.kind !== 'yupoo' || !isHttpUrl(s.url)) {
+  if (!isObj(s) || !(s.kind in SOURCE_PHOTO) || !isHttpUrl(s.url)) {
     errors.push('Die Quelle ist ungültig.');
     return;
   }
   if (s.albumId != null && !ALBUM_ID.test(String(s.albumId))) errors.push('Die Album-Nummer ist ungültig.');
+  if (s.itemId != null && !ITEM_ID.test(String(s.itemId))) errors.push('Die Artikelnummer ist ungültig.');
   optStr(s, 'seller', 80, errors, 'Seller');
   optStr(s, 'title', 300, errors, 'Albumtitel');
   optStr(s, 'description', 4000, errors, 'Albumtext');
-  if (s.photoUrls !== undefined && (!Array.isArray(s.photoUrls) || s.photoUrls.length > 80 || s.photoUrls.some((u) => !YUPOO_PHOTO.test(String(u))))) {
-    errors.push('Die Album-Fotos müssen Yupoo-Adressen sein.');
+  if (s.photoUrls !== undefined && (!Array.isArray(s.photoUrls) || s.photoUrls.length > 80 || s.photoUrls.some((u) => !SOURCE_PHOTO[s.kind].test(String(u))))) {
+    errors.push('Die Fotos der Quelle haben ungültige Adressen.');
   }
 }
 

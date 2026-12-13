@@ -10,6 +10,7 @@ import { PageHead } from '../../ui/parts.jsx';
 import FilterBar, { useViewFilters } from '../wardrobe/FilterBar.jsx';
 import GarmentCard from '../wardrobe/GarmentCard.jsx';
 import WishlistPanel from './WishlistPanel.jsx';
+import LinkPaste from './LinkPaste.jsx';
 import { applyFilters, facets, sanitizeFilters, basicFilters, categoryTabs } from '../../../shared/filter.js';
 import { CATEGORIES } from '../../../shared/categories.js';
 import { predictFit } from '../../../shared/fit/predict.js';
@@ -136,7 +137,10 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
           ? 'Was nicht passt oder nicht gefällt. Bleibt hier, bis du es selbst löschst.'
           : 'Was du dir merkst. Das Urteil rechnet sich mit jeder neuen Rückmeldung neu.'}
       >
-        <ListSwitch value={filters.list} counts={counts} onChange={switchList} />
+        <div className="flex w-full flex-wrap items-start justify-end gap-2 md:w-auto">
+          {!dismissedView && <LinkPaste onFound={(id) => setSelectedId(id)} onNavigate={onNavigate} />}
+          <ListSwitch value={filters.list} counts={counts} onChange={switchList} />
+        </div>
       </PageHead>
       {list.length === 0 ? (
         <div className="grid gap-4 pt-4 md:grid-cols-2">
@@ -145,7 +149,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
             <p className="text-ink-2">Was dir nicht passt oder nicht gefällt, schiebst du im Panel mit „Will ich nicht“ hierher. Alle Infos bleiben erhalten.</p>
           ) : (
             <div>
-              <p className="text-ink-2">Öffne einen Seller und tipp im Album auf den Stern. Oder zieh Screenshots eines Produkts in „Neues Teil“.</p>
+              <p className="text-ink-2">Öffne einen Seller und tipp im Album auf den Stern, füg oben einen Link ein (Yupoo, Weidian, Taobao, KakoBuy) oder zieh Screenshots eines Produkts in „Neues Teil“.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" className="btn btn-accent" onClick={() => onNavigate('seller')}>Zu den Sellern</button>
                 <button type="button" className="btn" onClick={onAdd}>Produkt prüfen</button>

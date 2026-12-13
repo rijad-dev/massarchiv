@@ -47,7 +47,7 @@ export function createUploads({ uploadsDir, trashDir, store }) {
       const [wardrobe, history, trash] = await Promise.all([store.getWardrobe(), store.getHistory(), store.getTrash()]);
       const referenced = new Set();
       for (const entity of [...wardrobe, ...history, ...trash]) {
-        for (const url of [...(entity.images || []).map((i) => i?.url), entity.thumbnail]) {
+        for (const url of [...(entity.images || []).flatMap((i) => [i?.url, i?.thumb]), entity.thumbnail]) {
           if (typeof url === 'string' && url.startsWith('/uploads/')) referenced.add(path.basename(url));
         }
       }

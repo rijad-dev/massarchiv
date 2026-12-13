@@ -15,6 +15,7 @@ import { createYupooClient } from './yupoo/client.js';
 import { createDiskCache } from './yupoo/cache.js';
 import { createWebApp } from './web/app.js';
 import { createImporter } from './wishlist/importer.js';
+import { extRouter } from './routes/ext.js';
 import { resolveCutoutSetup, createCutoutEngine } from './cutout/engine.js';
 import { cutoutRouter } from './routes/cutout.js';
 import { haulRouter } from './routes/haul.js';
@@ -68,6 +69,7 @@ const installer = createInstaller({
   actions: createSetupActions({ sys: setupSystem, root: config.root }),
   onDone: () => cutoutEngine.refresh(resolveCutoutSetup()),
 });
+const appVersion = JSON.parse(fs.readFileSync(path.join(config.root, 'package.json'), 'utf8')).version;
 const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir, cutout: cutoutEngine });
 const watcher = createDropWatcher({ store, yupoo });
 
@@ -92,6 +94,7 @@ const app = createApp({ config, store, getPort: () => port, extraRouters: [
   haulRouter({ store, fx: createFx() }),
   shippingRouter(),
   setupRouter({ checks: setupChecks, installer }),
+  extRouter({ importer, root: config.root, version: appVersion }),
   webInfo,
 ] });
 const { dailyBackup } = createBackups({ store, dir: config.backupsDir });

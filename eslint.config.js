@@ -41,7 +41,16 @@ export default [
     },
   },
   {
-    files: ['tests/server/**/*.js'],
+    // Browser-Erweiterung (Manifest V3): Browser- und Erweiterungs-Globals.
+    files: ['extension/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { ...globals.browser, ...globals.webextensions },
+    },
+  },
+  {
+    files: ['tests/server/**/*.js', 'tests/extension/**/*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
 ];

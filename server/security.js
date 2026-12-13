@@ -5,9 +5,13 @@
 // im Host-Header. Erlaubt sind nur localhost, 127.0.0.1 und [::1] mit dem
 // eigenen Port. Origin-Prüfung gegen CSRF: Schreibende Anfragen aus fremder
 // Herkunft werden abgelehnt (der Vite-Dev-Server auf 5173/5174 ist erlaubt).
+// Die Maßarchiv-Browser-Erweiterung (feste ID) darf nur auf /api/ext/ schreiben.
+
+import { EXTENSION_ORIGIN } from '../shared/extension.js';
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const DEV_PORTS = [5173, 5174];
+const EXT_PATH = /^\/api\/ext\/[a-z-]+(\?|$)/;
 
 export function hostGuard({ getPort }) {
   return (req, res, next) => {
@@ -24,7 +28,8 @@ export function hostGuard({ getPort }) {
           ...[...allowedHosts].map((h) => `http://${h}`),
           ...DEV_PORTS.flatMap((p) => LOOPBACK.map((h) => `http://${h}:${p}`)),
         ]);
-        if (!allowedOrigins.has(String(origin).toLowerCase())) {
+        const fromExtension = String(origin) === EXTENSION_ORIGIN && EXT_PATH.test(String(req.originalUrl ?? req.url ?? ''));
+        if (!fromExtension && !allowedOrigins.has(String(origin).toLowerCase())) {
           return res.status(403).json({ error: 'Anfrage aus fremder Herkunft abgelehnt.' });
         }
       }

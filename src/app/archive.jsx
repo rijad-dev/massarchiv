@@ -176,6 +176,15 @@ export function ArchiveProvider({ children }) {
     }
   }, [toast, fail]);
 
+  // Link einfügen: Yupoo und Weidian liest der Server, Taobao & Co. meldet er
+  // als „nur im Browser“ zurück (ApiError mit data.needsBrowser).
+  const addFromLink = useCallback(async (text) => {
+    const { entry, existing } = await api.post('/api/wishlist/from-link', { url: text }, { timeout: 45_000 });
+    patch('history', (list) => upsert(list, entry));
+    toast.show(existing ? 'Steht schon auf der Wunschliste' : 'Auf der Wunschliste. Maßarchiv liest den Artikel aus.', { key: `wish:${entry.id}` });
+    return { entry, existing };
+  }, [toast]);
+
   const retryImport = useCallback(async (entry) => {
     try {
       await api.post(`/api/wishlist/${entry.id}/retry`);
@@ -442,9 +451,9 @@ export function ArchiveProvider({ children }) {
   const value = useMemo(() => ({
     status, error, ...data, reload: load, focusId, setFocusId, highlightId, highlight,
     saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul,
-    starAlbum, unstarWish, retryImport, readChart,
+    starAlbum, addFromLink, unstarWish, retryImport, readChart,
     saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings,
-  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul, starAlbum, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
+  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul, starAlbum, addFromLink, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
 
   return <ArchiveContext.Provider value={value}>{children}</ArchiveContext.Provider>;
 }

@@ -31,6 +31,18 @@ describe('Shop-Links erkennen', () => {
     expect(shopLinkOf('https://oopbuy.com/product/weidian/1234567890')?.url).toBe(WD);
   });
 
+  it('kennt auch bbdbuy, cssbuy, loongbuy und doppelt kodierte Links', () => {
+    expect(shopLinkOf('https://www.bbdbuy.com/goods/WEIDIAN/1234567890?from=search')?.url).toBe(WD);
+    expect(shopLinkOf('https://www.bbdbuy.com/goods/TAOBAO/987654321012')?.url).toBe(TB);
+    expect(shopLinkOf('https://www.cssbuy.com/item-micro-1234567890.html?invite=abc')?.url).toBe(WD);
+    expect(shopLinkOf('https://www.cssbuy.com/item-987654321012.html')?.url).toBe(TB);
+    expect(shopLinkOf('https://www.cssbuy.com/item-1688-612345678901.html')?.url).toBe('https://detail.1688.com/offer/612345678901.html');
+    expect(shopLinkOf('https://loongbuy.com/product-details?invitecode=X1&weidian=1234567890')?.url).toBe(WD);
+    expect(shopLinkOf('https://loongbuy.com/product-details?taobao=987654321012')?.url).toBe(TB);
+    expect(shopLinkOf(`https://www.sugargoo.com/products?productLink=${enc(enc(TB))}`)?.url).toBe(TB);
+    expect(shopLinkOf('https://www.cssbuy.com/item-micro-12ab.html')).toBeNull();
+  });
+
   it('nimmt nur Ziffern als Artikelnummer und lehnt Fremdes ab', () => {
     expect(shopLinkOf('https://weidian.com/item.html?itemID=12ab')).toBeNull();
     expect(shopLinkOf('https://weidian.com.evil.example/item.html?itemID=1234567890')).toBeNull();

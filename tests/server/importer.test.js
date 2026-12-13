@@ -10,7 +10,7 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
 const ALBUM_URL = 'https://nordlicht.x.yupoo.com/albums/812345670?uid=1&isSubCate=false';
 const albumHtml = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'yupoo', 'album.html'), 'utf8');
 
-const FINDER = { kategorie: 'Hose / Jeans', marke: 'Nordlicht', produktname: 'Cargo-Hose', material: '', tabellenBilder: [3], etikettBilder: [] };
+const FINDER = { kategorie: 'Hose / Jeans', marke: 'Nordlicht', produktname: 'Cargo-Hose', material: '', titelBild: 1, tabellenBilder: [3], etikettBilder: [] };
 const EXTRACT = {
   marke: '', produktname: '', kategorie: 'Hose / Jeans', material: '100% Baumwolle', bildRollen: ['tabelle'],
   tabelle: { tabellenart: 'kleidung', einheit: 'cm', spalten: ['Waist', 'Hip', 'Length'], zeilen: [{ groesse: 'M', werte: ['80', '104', '102'] }, { groesse: 'L', werte: ['84', '108', '104'] }] },
@@ -23,13 +23,18 @@ let llmCalls;
 let photoCalls;
 let pageCalls;
 let photoFails;
+let finder;
+let llmFails;
+let order;
 
 // KI-Double: antwortet je nach Schema als Finder oder als Tabellen-Leser.
 const llmFetch = async (url, init) => {
   const body = JSON.parse(init.body);
   llmCalls.push(body);
+  order.push('ki');
+  if (llmFails) return { ok: false, status: 500, json: async () => ({ error: { message: 'Server überlastet' } }), text: async () => 'Server überlastet' };
   const isFinder = Boolean(body.response_format?.json_schema?.schema?.properties?.tabellenBilder);
-  return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(isFinder ? FINDER : EXTRACT) } }] }), text: async () => '' };
+  return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(isFinder ? finder : EXTRACT) } }] }), text: async () => '' };
 };
 
 const yupoo = {
@@ -56,6 +61,9 @@ beforeEach(async () => {
   photoCalls = [];
   pageCalls = [];
   photoFails = false;
+  finder = FINDER;
+  llmFails = false;
+  order = [];
 });
 
 afterEach(async () => {
@@ -89,8 +97,8 @@ describe('Stern: einmaliges Auslesen eines Albums', () => {
     expect(done.source.title).toBe('￥229 Cargo K1042');
     expect(done.check).toBeTruthy();
     expect(llmCalls).toHaveLength(2);
-    // Erstes Foto scharf, die übrigen als Vorschau, die Tabelle danach scharf.
-    expect(llmCalls[0].messages[1].content.filter((p) => p.type === 'image_url').map((p) => p.image_url.detail)).toEqual(['high', 'low', 'low']);
+    // Alle Fotos als Vorschau, die Tabelle danach scharf.
+    expect(llmCalls[0].messages[1].content.filter((p) => p.type === 'image_url').map((p) => p.image_url.detail)).toEqual(['low', 'low', 'low']);
     expect(llmCalls[1].messages[1].content.filter((p) => p.type === 'image_url')).toHaveLength(1);
   });
 
@@ -202,6 +210,7 @@ describe('Stern: Titelbild freistellen', () => {
       status: () => ({ available, provider: 'cuda', reason: available ? null : 'Python-Umgebung fehlt.' }),
       run: async (input, output) => {
         runs.push({ input, output });
+        order.push('freistellen');
         if (fail) throw Object.assign(new Error('Kein Motiv erkannt.'), { status: 422 });
         fs.writeFileSync(output, WEBP);
         return { provider: 'cuda', ms: 900, width: 800, height: 1000 };
@@ -247,5 +256,117 @@ describe('Stern: Titelbild freistellen', () => {
     const [e] = await store.getHistory();
     expect(cutout.runs).toHaveLength(0);
     expect(e.import.cutout).toBe('aus');
+  });
+});
+
+describe('Stern: die KI wählt das Titelbild', () => {
+  const WEBP = Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1');
+  const cutoutDouble = () => {
+    const runs = [];
+    return {
+      runs,
+      status: () => ({ available: true, provider: 'cuda' }),
+      run: async (input, output) => {
+        runs.push({ input, output });
+        order.push('freistellen');
+        fs.writeFileSync(output, WEBP);
+        return { provider: 'cuda' };
+      },
+    };
+  };
+  const base = (u) => path.basename(String(u));
+  const photo = (e, n) => e.images.filter((i) => i.kind !== 'freigestellt')[n - 1];
+
+  it('stellt das gewählte Produktfoto frei, nicht Foto 1 (dort liegt die Tabelle)', async () => {
+    await withAi();
+    finder = { ...FINDER, titelBild: 3, tabellenBilder: [1] };
+    const cutout = cutoutDouble();
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    const [e] = await store.getHistory();
+    expect(order.slice(0, 2)).toEqual(['ki', 'freistellen']);
+    expect(cutout.runs).toHaveLength(1);
+    expect(base(cutout.runs[0].input)).toBe(base(photo(e, 3).url));
+    expect(e.images[0]).toMatchObject({ kind: 'freigestellt', from: photo(e, 3).url });
+    expect(e.thumbnail).toBe(e.images[0].url);
+    expect(e.import).toMatchObject({ state: 'fertig', cover: photo(e, 3).url, charts: [photo(e, 1).url] });
+  });
+
+  it('nimmt ohne Freistell-Einrichtung das gewählte Foto als Titelbild', async () => {
+    await withAi();
+    finder = { ...FINDER, titelBild: 2, tabellenBilder: [1] };
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch });
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    const [e] = await store.getHistory();
+    expect(e.thumbnail).toBe(photo(e, 2).url);
+    expect(e.import.cutout).toBe('aus');
+  });
+
+  it('stellt bei einem KI-Fehler nichts frei und setzt mit „Erneut versuchen“ fort', async () => {
+    await withAi();
+    llmFails = true;
+    finder = { ...FINDER, titelBild: 2, tabellenBilder: [1] };
+    const cutout = cutoutDouble();
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    let [e] = await store.getHistory();
+    expect(e.import.state).toBe('fehler');
+    expect(cutout.runs).toHaveLength(0);
+    llmFails = false;
+    await importer.retry(id);
+    await importer.idle();
+    [e] = await store.getHistory();
+    expect(e.import.state).toBe('fertig');
+    expect(cutout.runs).toHaveLength(1);
+    expect(base(cutout.runs[0].input)).toBe(base(photo(e, 2).url));
+  });
+
+  it('ersetzt den Freisteller von Foto 1, wenn die KI später ein anderes Foto wählt', async () => {
+    const cutout = cutoutDouble();
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    let [e] = await store.getHistory();
+    const first = e.images[0].url;
+    expect(e.images[0].from).toBe(photo(e, 1).url);
+    await withAi();
+    finder = { ...FINDER, titelBild: 3, tabellenBilder: [1] };
+    await importer.retry(id);
+    await importer.idle();
+    [e] = await store.getHistory();
+    expect(cutout.runs).toHaveLength(2);
+    expect(e.images.filter((i) => i.kind === 'freigestellt')).toHaveLength(1);
+    expect(e.images[0]).toMatchObject({ kind: 'freigestellt', from: photo(e, 3).url });
+    expect(e.thumbnail).toBe(e.images[0].url);
+    expect(fs.existsSync(path.join(uploadsDir, base(first)))).toBe(false);
+  });
+
+  it('lässt ein selbst gewähltes Titelbild in Ruhe', async () => {
+    const cutout = cutoutDouble();
+    const importer = createImporter({ store, yupoo, uploadsDir, fetchImpl: llmFetch, cutout });
+    const { id } = await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    let [e] = await store.getHistory();
+    await store.saveHistoryEntry({ ...e, thumbnail: photo(e, 2).url });
+    await withAi();
+    finder = { ...FINDER, titelBild: 3, tabellenBilder: [1] };
+    await importer.retry(id);
+    await importer.idle();
+    [e] = await store.getHistory();
+    expect(cutout.runs).toHaveLength(1);
+    expect(e.thumbnail).toBe(photo(e, 2).url);
+  });
+
+  it('liest das Titelbild scharf nach, wenn die Marke fehlt', async () => {
+    await withAi();
+    finder = { ...FINDER, marke: '', titelBild: 2, tabellenBilder: [1] };
+    const importer = make();
+    await importer.startFromAlbum(ALBUM_URL);
+    await importer.idle();
+    expect(llmCalls).toHaveLength(2);
+    expect(llmCalls[1].messages[1].content.filter((p) => p.type === 'image_url')).toHaveLength(2);
   });
 });

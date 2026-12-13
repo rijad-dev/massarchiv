@@ -51,20 +51,36 @@ function direct(u) {
   return null;
 }
 
+// Manche Agenten kodieren den Shop-Link doppelt (%253A statt %3A).
+function decodedTwice(inner) {
+  if (/^https?:\/\//i.test(inner)) return null;
+  try { return decodeURIComponent(inner); } catch { return null; }
+}
+
+// Agenten mit eigenen Pfaden: bbdbuy /goods/WEIDIAN/<id>, cssbuy
+// item-micro-<id>.html (Weidian), item-1688-<id>.html, item-<id>.html (Taobao).
+function agentPath(u) {
+  const goods = u.pathname.match(/\/(?:product|goods)\/(weidian|taobao|tmall|1688)\/(\d+)/i);
+  if (goods) return make(SHOP_TYPES[goods[1].toLowerCase()], goods[2]);
+  const css = u.pathname.match(/\/item-(?:(micro|1688)-)?(\d+)\.html$/i);
+  if (css) return make(css[1] ? SHOP_TYPES[css[1].toLowerCase() === 'micro' ? 'wd' : '1688'] : 'taobao', css[2]);
+  return null;
+}
+
 function wrapped(u, depth) {
   const p = params(u);
   for (const key of WRAP_PARAMS) {
     const inner = p.get(key);
     if (inner) {
-      const hit = shopLinkOf(inner, depth + 1);
+      const hit = shopLinkOf(inner, depth + 1) ?? shopLinkOf(decodedTwice(inner), depth + 1);
       if (hit) return hit;
     }
   }
   const type = SHOP_TYPES[String(p.get('shop_type') ?? p.get('platform') ?? '').toLowerCase()];
   if (type) return make(type, p.get('id') ?? p.get('itemID'));
-  const path = u.pathname.match(/\/product\/(weidian|taobao|tmall|1688)\/(\d+)/i);
-  if (path) return make(SHOP_TYPES[path[1].toLowerCase()], path[2]);
-  return null;
+  // loongbuy: ?weidian=<id> oder ?taobao=<id>
+  for (const shop of ['weidian', 'taobao', 'tmall', '1688']) if (p.get(shop)) return make(shop, p.get(shop));
+  return agentPath(u);
 }
 
 export function shopLinkOf(input, depth = 0) {
