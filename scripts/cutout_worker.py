@@ -65,6 +65,13 @@ def make_session(ort, model):
                 ort.preload_dlls(directory=directory)
             except Exception:
                 pass
+    elif hasattr(ort, "preload_dlls"):
+        # Ohne Toolkit: CUDA und cuDNN aus den pip-Paketen der Umgebung
+        # (onnxruntime-gpu[cuda,cudnn], vom Installer in den Einstellungen).
+        try:
+            ort.preload_dlls()
+        except Exception:
+            pass
     # Neuere ONNX Runtime bindet CUDA als Plugin über eine Geräteliste ein.
     devices = []
     library = os.path.join(os.path.dirname(ort.__file__), "capi", "onnxruntime_providers_cuda.dll")

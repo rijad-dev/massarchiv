@@ -5,11 +5,13 @@ import React, { Component, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useArchive } from './archive.jsx';
 import { wishStatus } from '../../shared/wishlist.js';
+import { inHaul } from '../../shared/haul.js';
 import { useSmoothScroll, scrollToTop } from './scroll.js';
 import { Header, BottomBar, ProgressLine } from '../features/shell/Shell.jsx';
 import WardrobeView from '../features/wardrobe/WardrobeView.jsx';
 import WishlistView from '../features/wishlist/WishlistView.jsx';
 import SellerView from '../features/sellers/SellerView.jsx';
+import HaulView from '../features/haul/HaulView.jsx';
 import BrowserCanvas from '../features/sellers/BrowserCanvas.jsx';
 import { CanvasStar } from '../features/sellers/BrowserBar.jsx';
 import AddModal from '../features/add/AddModal.jsx';
@@ -18,7 +20,7 @@ import TrashView from '../features/pages/TrashView.jsx';
 import SettingsView from '../features/pages/SettingsView.jsx';
 import ChatPanel from '../features/pages/ChatPanel.jsx';
 
-const ROUTES = ['garderobe', 'wunschliste', 'seller', 'steckbrief', 'papierkorb', 'einstellungen'];
+const ROUTES = ['garderobe', 'wunschliste', 'seller', 'haul', 'steckbrief', 'papierkorb', 'einstellungen'];
 // Alte Lesezeichen auf den Verlauf führen zur Wunschliste.
 const ALIASES = { verlauf: 'wunschliste' };
 const readRoute = () => {
@@ -162,7 +164,8 @@ export default function App() {
   if (status === 'error') return <ServerDown error={error} onRetry={reload} />;
 
   const wishCount = history.filter((h) => wishStatus(h) === 'wunsch').length;
-  const counts = { wardrobe: wardrobe.length, wishlist: wishCount, sellers: sellers.length, newDrops: drops.filter((d) => !d.seenAt).length };
+  const haulCount = history.filter((h) => inHaul(h) && wishStatus(h) === 'wunsch').length;
+  const counts = { wardrobe: wardrobe.length, wishlist: wishCount, sellers: sellers.length, haul: haulCount, newDrops: drops.filter((d) => !d.seenAt).length };
   // Nebenseiten im kleinen Menü; die Hauptbereiche stehen in der Leiste.
   const menuItems = [
     { route: 'steckbrief', label: 'Steckbrief' },
@@ -179,6 +182,7 @@ export default function App() {
           {route === 'garderobe' && <WardrobeView onAdd={() => openAdd([])} />}
           {route === 'wunschliste' && <WishlistView onAdd={() => openAdd([])} onAdded={onAdded} onNavigate={navigate} onOpenAlbum={openCanvas} />}
           {route === 'seller' && <SellerView onOpen={openSeller} onOpenAlbum={openCanvas} />}
+          {route === 'haul' && <HaulView onNavigate={navigate} />}
           {route === 'steckbrief' && <ProfileView />}
           {route === 'papierkorb' && <TrashView />}
           {route === 'einstellungen' && <SettingsView />}

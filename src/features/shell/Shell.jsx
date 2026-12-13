@@ -11,6 +11,7 @@ const NAV = [
   { route: 'garderobe', label: 'Garderobe', countKey: 'wardrobe' },
   { route: 'wunschliste', label: 'Wunschliste', countKey: 'wishlist' },
   { route: 'seller', label: 'Seller', countKey: 'sellers', dotKey: 'newDrops' },
+  { route: 'haul', label: 'Haul', countKey: 'haul' },
 ];
 
 function Wordmark({ onClick }) {

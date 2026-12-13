@@ -6,15 +6,18 @@ import { sellersRouter } from '../../server/routes/sellers.js';
 let t;
 let checks;
 let favorites;
+let allResult;
 const watcher = {
   async checkStale() { checks.push('stale'); },
+  checkAll() { checks.push('all'); return allResult(); },
   async onFavorite(s) { favorites.push([s.name, s.favorite]); },
 };
 
 beforeEach(async () => {
   checks = [];
   favorites = [];
-  t = await startTestApp({ extraRouters: ({ store }) => [dropsRouter({ store, watcher }), sellersRouter({ store, onFavorite: (s) => watcher.onFavorite(s) })] });
+  allResult = async () => ({ checked: 2, fresh: 1, errors: [] });
+  t = await startTestApp({ extraRouters: ({ store }) => [dropsRouter({ store, watcher, waitMs: 50 }), sellersRouter({ store, onFavorite: (s) => watcher.onFavorite(s) })] });
 });
 afterEach(async () => { await t.close(); });
 
@@ -36,6 +39,20 @@ describe('Drop-Routen', () => {
     const r = await t.request({ method: 'POST', url: '/api/drops/check' });
     expect(r.status).toBe(202);
     expect(checks).toEqual(['stale']);
+  });
+
+  it('prüft auf Knopfdruck alle Favoriten und wartet auf das Ergebnis', async () => {
+    const r = await t.request({ method: 'POST', url: '/api/drops/check', body: { force: true } });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ checked: 2, fresh: 1, errors: [] });
+    expect(checks).toEqual(['all']);
+  });
+
+  it('antwortet nach der Wartezeit, auch wenn die Prüfung noch läuft', async () => {
+    allResult = () => new Promise(() => {});
+    const r = await t.request({ method: 'POST', url: '/api/drops/check', body: { force: true } });
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ pending: true });
   });
 
   it('meldet neue Favoriten an den Wächter und schützt dessen Prüfstand', async () => {

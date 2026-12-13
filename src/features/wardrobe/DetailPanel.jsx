@@ -4,7 +4,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, Ruler, Shirt, Table2, NotebookPen, Images, Trash2, Plus, ArrowLeftRight } from 'lucide-react';
+import { X, Ruler, Shirt, Table2, NotebookPen, Images, Trash2, Plus, ArrowLeftRight, Star } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { useAutosave } from '../../app/useAutosave.js';
 import { Accordion, FitChip } from '../../ui/parts.jsx';
@@ -12,8 +12,9 @@ import { FitRegions, ChartTable } from './FitParts.jsx';
 import { GarmentPlaceholder } from './GarmentCard.jsx';
 import CompareCard from '../compare/CompareCard.jsx';
 import CutoutButton from './CutoutButton.jsx';
-import { withCutout } from '../../lib/cutout.js';
+import { mergeServerChanges } from '../../app/merge.js';
 import Lightbox from '../../ui/Lightbox.jsx';
+import ImageStrip from '../../ui/ImageStrip.jsx';
 import { fitBadge, leadMeasure, coverImage } from './garment.js';
 import { CATEGORIES } from '../../../shared/categories.js';
 import { normalizeChart } from '../../../shared/fit/chart.js';
@@ -40,9 +41,10 @@ function Stat({ label, value, sub }) {
 export default function DetailPanel({ garment, onClose }) {
   const { saveGarment, trashGarment, wardrobe } = useArchive();
   const persist = useCallback((next, undoFrom) => saveGarment(next, { undoFrom }), [saveGarment]);
-  const { local, update, cancelPending } = useAutosave(garment, persist, { derive: withFit, reconcile: withCutout });
+  const { local, update, cancelPending } = useAutosave(garment, persist, { derive: withFit, reconcile: mergeServerChanges });
   const [openSection, setOpenSection] = useState('fit');
-  const [imageIndex, setImageIndex] = useState(0);
+  // Das Panel öffnet beim Titelbild, nicht bei Bild 1.
+  const [imageIndex, setImageIndex] = useState(() => Math.max(0, (garment.images ?? []).findIndex((i) => i.url === garment.thumbnail)));
   const [viewer, setViewer] = useState(null);
   const mainImg = useRef(null);
   const [pasteText, setPasteText] = useState('');
@@ -50,7 +52,8 @@ export default function DetailPanel({ garment, onClose }) {
   const [compareSize, setCompareSize] = useState(null);
 
   const images = local.images ?? [];
-  const cover = images[imageIndex]?.url ?? coverImage(local);
+  const shown = Math.min(imageIndex, Math.max(images.length - 1, 0));
+  const cover = images[shown]?.url ?? coverImage(local);
   const lead = leadMeasure(local);
   const badge = fitBadge(local);
   const windows = useMemo(() => fitWindows(wardrobe.filter((g) => g.id !== local.id), local.category), [wardrobe, local.id, local.category]);
@@ -60,6 +63,13 @@ export default function DetailPanel({ garment, onClose }) {
     : null;
 
   const toggle = (key) => setOpenSection((s) => (s === key ? null : key));
+
+  // Bild entfernen; liegt es vor dem gezeigten, rückt die Auswahl mit.
+  const removeImage = (i) => {
+    const img = images[i];
+    update({ images: images.filter((x) => x.url !== img.url), thumbnail: local.thumbnail === img.url ? null : local.thumbnail });
+    if (i < shown) setImageIndex(shown - 1);
+  };
 
   const setCategory = (category) => {
     const allowed = new Set(regionsFor(category));
@@ -140,30 +150,11 @@ export default function DetailPanel({ garment, onClose }) {
           {cover && <button type="button" className="absolute inset-0 cursor-zoom-in" aria-label="Bild groß ansehen" onClick={() => setViewer({ el: mainImg.current })} />}
           {cover && (
             <div className="absolute bottom-2 right-2">
-              <CutoutButton kind="wardrobe" entity={local} image={images[imageIndex] ?? images.find((i) => i.url === cover) ?? { url: cover }} onDone={() => setImageIndex(0)} />
+              <CutoutButton kind="wardrobe" entity={local} image={images[shown] ?? images.find((i) => i.url === cover) ?? { url: cover }} onDone={() => setImageIndex(0)} />
             </div>
           )}
         </div>
-        {images.length > 1 && (
-          <div className="mt-2 grid grid-cols-5 gap-2">
-            {images.slice(0, 4).map((img, i) => (
-              <button
-                key={img.url}
-                type="button"
-                onClick={() => setImageIndex(i)}
-                className={`aspect-square overflow-hidden rounded-lg border bg-surface ${i === imageIndex ? 'border-ink shadow-[0_0_0_1px_var(--ink)]' : 'border-line'}`}
-                aria-label={`Bild ${i + 1}`}
-              >
-                <img src={img.url} alt="" className="h-full w-full object-contain p-1" />
-              </button>
-            ))}
-            {images.length > 4 && (
-              <button type="button" className="t-mono grid aspect-square place-items-center rounded-lg border border-line text-[14px]" onClick={() => { setOpenSection('images'); }}>
-                +{images.length - 4}
-              </button>
-            )}
-          </div>
-        )}
+        <ImageStrip images={images} current={shown} onSelect={setImageIndex} />
         {viewer && (
           <Lightbox
             images={images.length ? images.map((i) => ({ src: i.url })) : [{ src: cover }]}
@@ -261,16 +252,29 @@ export default function DetailPanel({ garment, onClose }) {
       </Accordion>
 
       <Accordion title="Bilder" hint={`${images.length} Bilder`} icon={Images} open={openSection === 'images'} onToggle={() => toggle('images')}>
+        {/* Klick zeigt das Bild oben; Stern macht es zum Titel, die Schere
+            stellt es frei (auch Bild 5, 6, …), das Kreuz entfernt es. */}
         <div className="grid grid-cols-3 gap-2">
-          {images.map((img) => (
-            <div key={img.url} className="group relative aspect-square overflow-hidden rounded-lg border border-line bg-surface">
-              <img src={img.url} alt="" className="h-full w-full object-contain p-1" />
-              <div className="absolute inset-x-1 bottom-1 flex justify-between opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                <button type="button" className="btn btn-sm" onClick={() => update({ thumbnail: img.url })}>{local.thumbnail === img.url ? 'Titel' : 'Als Titel'}</button>
-                <button type="button" className="btn btn-sm btn-icon" onClick={() => update({ images: images.filter((x) => x.url !== img.url), thumbnail: local.thumbnail === img.url ? null : local.thumbnail })} aria-label="Bild entfernen"><X size={14} strokeWidth={1.5} /></button>
+          {images.map((img, i) => {
+            const isTitle = local.thumbnail === img.url;
+            return (
+              <div key={img.url} className={`group relative aspect-square overflow-hidden rounded-lg border bg-surface ${i === shown ? 'border-ink shadow-[0_0_0_1px_var(--ink)]' : 'border-line'}`}>
+                <button type="button" className="h-full w-full" onClick={() => setImageIndex(i)} aria-label={`Bild ${i + 1} oben zeigen`}>
+                  <img src={img.url} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
+                </button>
+                {isTitle && <span className="t-mono pointer-events-none absolute left-1 top-1 rounded-md bg-ink px-1.5 py-0.5 text-[10px] text-white">Titel</span>}
+                <div className="absolute bottom-1 right-1 flex gap-1 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0">
+                  {!isTitle && (
+                    <button type="button" className="btn btn-sm btn-icon" onClick={() => { update({ thumbnail: img.url }); setImageIndex(i); }} aria-label="Als Titel" title="Als Titel">
+                      <Star size={14} strokeWidth={1.5} aria-hidden />
+                    </button>
+                  )}
+                  <CutoutButton compact kind="wardrobe" entity={local} image={img} onDone={() => setImageIndex(0)} />
+                  <button type="button" className="btn btn-sm btn-icon" onClick={() => removeImage(i)} aria-label="Bild entfernen" title="Bild entfernen"><X size={14} strokeWidth={1.5} /></button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <label className="btn btn-sm mt-3 cursor-pointer">
           Bilder hinzufügen

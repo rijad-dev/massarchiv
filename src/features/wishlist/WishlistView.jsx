@@ -4,7 +4,7 @@
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Trash2 } from 'lucide-react';
+import { ShoppingBag, Trash2 } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { PageHead } from '../../ui/parts.jsx';
 import FilterBar, { useViewFilters } from '../wardrobe/FilterBar.jsx';
@@ -49,6 +49,25 @@ function TrashAction({ entry, dismissedView, onTrash }) {
   );
 }
 
+// Tasche in der Kartenecke: Teil in den Haul legen oder herausnehmen.
+// Liegt es drin, bleibt die Tasche schwarz sichtbar.
+function HaulAction({ entry, onToggle }) {
+  const on = Boolean(entry.haul);
+  const name = entry.name || entry.brand || 'Teil';
+  return (
+    <button
+      type="button"
+      className="card-action"
+      aria-pressed={on}
+      aria-label={on ? `Aus dem Haul nehmen: ${name}` : `In den Haul: ${name}`}
+      title={on ? 'Aus dem Haul nehmen' : 'In den Haul'}
+      onClick={(e) => { e.stopPropagation(); onToggle(entry); }}
+    >
+      <ShoppingBag size={15} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
 function ListSwitch({ value, counts, onChange }) {
   const id = useId();
   const items = [['wunsch', 'Wunschliste'], ['aussortiert', 'Aussortiert']];
@@ -68,7 +87,7 @@ function ListSwitch({ value, counts, onChange }) {
 }
 
 export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }) {
-  const { history, wardrobe, profile, dismissWish, deleteWish, unstarWish } = useArchive();
+  const { history, wardrobe, profile, dismissWish, deleteWish, unstarWish, toggleHaul } = useArchive();
   const [filters, setFilters] = useViewFilters('wunschliste', DEFAULTS);
   const [selectedId, setSelectedId] = useState(null);
 
@@ -101,6 +120,8 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
     else if (isImporting(entry)) unstarWish(entry);
     else dismissWish(entry, [], '').catch(() => {});
   };
+
+  const haul = (entry) => toggleHaul(entry, { size: entry.check?.recommended }).catch(() => {});
 
   const switchList = (next) => {
     setFilters((f) => ({ ...f, list: next }));
@@ -148,7 +169,12 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
                     onSelect={(id) => setSelectedId(id === selectedId ? null : id)}
                     badge={badgeOf(h)}
                     meta={[priceText(h), shortDate(dismissedView ? h.dismissed?.at ?? h.date : h.date)].filter(Boolean).join(' · ')}
-                    actions={h.id === selectedId ? null : <TrashAction entry={h} dismissedView={dismissedView} onTrash={trash} />}
+                    actions={h.id === selectedId ? null : (
+                      <>
+                        {!dismissedView && !isImporting(h) && <HaulAction entry={h} onToggle={haul} />}
+                        <TrashAction entry={h} dismissedView={dismissedView} onTrash={trash} />
+                      </>
+                    )}
                   />
                 ))}
               </AnimatePresence>

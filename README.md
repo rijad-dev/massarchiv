@@ -36,16 +36,18 @@ Die Rechnung ist ein kleines, erklärbares Modell und läuft komplett **lokal**.
 
 ## Funktionen
 
-- **Garderobe:** Kartenraster mit Filtern für Kategorie, Passform, Marke und Größe, Suche über alle Felder (Umlaute und Groß- und Kleinschreibung egal), Tabs Passt, Eng, Weit und Offen. Das Detail-Panel speichert selbst, mit „Rückgängig“.
+- **Garderobe:** Kartenraster mit Suche über alle Felder (Umlaute und Groß- und Kleinschreibung egal), Sortierung und Kategorien als Tabs mit Zählern. Jede Karte zeigt, ob das Teil passt, eng oder weit sitzt oder noch offen ist. Das Detail-Panel speichert selbst, mit „Rückgängig“.
 - **Neues Teil in einem Ablauf:** Screenshots ablegen oder irgendwo mit Strg+V einfügen, die Felder füllen sich, das Urteil steht unter der Tabelle. Danach „Auf die Wunschliste“ oder „Gekauft“ direkt in die Garderobe.
 - **Tabelle als Text:** Größentabellen aus Shops als Text (Tab, Semikolon oder Komma getrennt) einfügen, ganz ohne KI.
-- **Offen:** Teile ohne bestätigte Rückmeldung, mit unklarer Tabelle oder mit einer Größe, die nicht in der Tabelle steht. Notizen wie „Brust etwas weit“ werden regelbasiert in Vorschläge übersetzt, du bestätigst nur noch.
-- **Wunschliste:** alles, was du dir merkst, mit Urteil auf jeder Karte, das sich mit jeder neuen Rückmeldung neu rechnet. Was nicht passt oder nicht gefällt, wandert mit Grund nach „Aussortiert“ und bleibt dort, bis du es selbst löschst. „Gekauft“ übernimmt das Teil samt Fotos, Links und Tabelle in die Garderobe.
-- **Seller:** alle Yupoo-Seller an einem Ort. Links einzeln oder viele auf einmal einfügen, suchen, nach Schlagworten filtern, Notizen. Bis zu fünf Favoriten: Ihre neuen Alben zeigt eine Leiste oben, Maßarchiv schaut alle 20 Minuten nach, solange es läuft.
-- **Leinwand:** Ein Klick öffnet den Seller in Maßarchiv. Die App lädt die Seite selbst und zeigt sie ohne Yupoos Skripte: Alben, Kategorien, Seitenwechsel und die Suche im Seller funktionieren, Links zu Taobao, Weidian oder Agenten öffnen im normalen Browser.
+- **Offen:** Teile ohne bestätigte Rückmeldung, mit unklarer Tabelle oder mit einer Größe, die nicht in der Tabelle steht, tragen „Offen“ auf der Karte. Notizen wie „Brust etwas weit“ werden regelbasiert in Vorschläge übersetzt, du bestätigst im Panel nur noch.
+- **Vergleichen:** ein neues Teil gegen eines aus deiner Garderobe, Stelle für Stelle in cm, etwa „In M ist es an der Brust 2 cm schmaler und insgesamt 5 cm kürzer“. Gerechnet wird nach festen Regeln aus den Tabellen, mit Hinweis, wo das alte Teil laut deiner Rückmeldung eng oder weit sitzt.
+- **Wunschliste:** alles, was du dir merkst, mit Urteil auf jeder Karte, das sich mit jeder neuen Rückmeldung neu rechnet. Was nicht passt oder nicht gefällt, wandert mit Grund nach „Aussortiert“ und bleibt dort, bis du es selbst löschst. Schneller geht es mit dem Müll-Icon in der Kartenecke: Auf der Wunschliste sortiert es aus, in „Aussortiert“ löscht es endgültig, beides mit „Rückgängig“. „Gekauft“ übernimmt das Teil samt Fotos, Links und Tabelle in die Garderobe.
+- **Seller:** alle Yupoo-Seller an einem Ort. Links einzeln oder viele auf einmal einfügen, suchen, nach Schlagworten filtern, Notizen. Bis zu fünf Favoriten stehen oben als Ordner, gefüllt mit den Covern ihrer neuesten Alben; neue tragen einen blauen Punkt. Ein Klick öffnet den Ordner, eine Datei das Album; gleich nach dem Merken zeigt der Ordner die vier neuesten Alben. Maßarchiv schaut alle 20 Minuten nach, solange es läuft; „Jetzt prüfen“ prüft sofort und meldet das Ergebnis.
+- **Leinwand:** Ein Klick öffnet den Seller in Maßarchiv. Die App lädt die Seite selbst und zeigt sie ohne Yupoos Skripte: Alben, Kategorien, Seitenwechsel und die Suche im Seller funktionieren, Links zu Taobao, Weidian oder Agenten öffnen im normalen Browser. Fotos und Gestaltung legt Maßarchiv in einen lokalen Cache (`cache/`, höchstens 400 MB, änderbar über `MASSARCHIV_CACHE_MB`); beim zweiten Besuch kommen sie von der Platte.
 - **Stern:** Im Album legt der Stern das Teil auf die Wunschliste. Einmalig übernimmt Maßarchiv Titel, Text, Album- und Shop-Links (auch aus Yupoos Weiterleitungen), speichert bis zu 40 Fotos lokal und lässt die KI Kategorie, Marke, Name, Material und die Größentabelle lesen. Steht die Tabelle im Albumtext, liest die App sie ohne KI.
+- **Haul:** Teile von der Wunschliste mit dem Taschen-Symbol zusammenstellen. Gewicht pro Teil (oder geschätzt nach Kategorie) plus Verpackung, Warenwert in Yuan und Euro. Den Preis holt Maßarchiv bei Weidian, auch aus Agenten-Links, sonst gilt der Albumtitel oder ein Preis von Hand. Taobao, Tmall und 1688 blocken automatische Abrufe. Den Kurs liefert die EZB, von Hand überschreibbar; Versand und Gebühren sind nicht eingerechnet. „Versand schätzen“ öffnet den Versandrechner des Agenten (Standard KakoBuy, im Dropdown weitere) in einem Maßarchiv-Fenster; Gesamtgewicht und Paketmaße stehen oben zum Kopieren. Ausgelesen oder ausgefüllt wird beim Agenten nichts: Die Rechner übernehmen keine Werte von außen, und ihre Schnittstellen sind geschützt.
 - **Bildansicht:** Ein Klick aufs Hauptbild im Panel oder auf ein Albumfoto in der Leinwand öffnet das Bild groß. Es fliegt aus seinem Platz, biegt sich dabei leicht und federt flach aus, ebenso beim Blättern mit Pfeiltasten oder Wischen. Esc schließt zurück ins Bild; bei „Bewegung reduzieren“ wird nur überblendet.
-- **Freistellen:** Beim Stern und bei „Neues Teil“ verliert das Titelbild seinen Hintergrund: Boden, Wand und Bügel fallen weg, bei Fotos mit Model bleibt das Model. Das Original bleibt in den Bildern, im Panel geht es auch per Knopf. Rechnet lokal, auf einer Nvidia-GPU in rund zwei Sekunden pro Bild.
+- **Freistellen:** Beim Stern und bei „Neues Teil“ verliert das Titelbild seinen Hintergrund: Boden, Wand und Bügel fallen weg, bei Fotos mit Model bleibt das Model. Das Original bleibt in den Bildern; im Panel lässt sich jedes Bild freistellen, oben über der Bildleiste oder unter „Bilder“. Rechnet lokal, auf einer Nvidia-GPU in rund zwei Sekunden pro Bild.
 - **Steckbrief:** optionale Maßband-Werte für Shops mit Körpermaß-Tabellen, Längen-Vorliebe und die gelernten Fenster.
 - **Papierkorb** (30 Tage), **Backup** als JSON-Datei (Fotos eingebettet, API-Keys nie), **Browser** frei wählbar.
 
@@ -68,11 +70,13 @@ Ohne KI funktioniert alles: Tabellen tippst du ein oder fügst sie als Text ein.
 
 Bekannter Fehler: Das Auslesen mit den aktuellen Claude-Modellen scheitert noch an einer Einstellung; die Behebung folgt.
 
-Für Ollama: `ollama pull qwen2.5vl:7b`. Cloud-Anbieter lesen Tabellen deutlich zuverlässiger.
+Für Ollama installiert „Abhängigkeiten“ in den Einstellungen Ollama und das Lesemodell `qwen2.5vl:7b` (rund 6 GB). Ein API-Key lohnt sich aber mehr: Mit dem empfohlenen Modell kostet ein Teil rund 0,1 bis 0,5 Cent, 5 € Guthaben reichen für über 1.000 Teile, und Cloud-Modelle lesen Tabellen deutlich zuverlässiger.
 
 ### Freistellen einrichten (optional)
 
-Maßarchiv nutzt BiRefNet über ONNX Runtime in einer eigenen Python-Umgebung (Python ab 3.12). Für die GPU braucht es eine Nvidia-Karte mit CUDA 13 und cuDNN 9; ohne sie rechnet die CPU, deutlich langsamer.
+Am einfachsten in den Einstellungen unter „Abhängigkeiten“: Ein Klick installiert, was fehlt, nämlich Python (über winget), eine eigene Umgebung mit ONNX Runtime, die GPU-Laufzeit (CUDA und cuDNN über pip, ohne CUDA-Toolkit) und das Modell BiRefNet (973 MB, mit Prüfsumme). Gebraucht wird nur ein NVIDIA-Treiber; ohne ihn rechnet die CPU, deutlich langsamer. Was schon da ist, steht dort als installiert.
+
+Von Hand geht es so (Python ab 3.12):
 
 ```powershell
 py -3.14 -m venv "$env:LOCALAPPDATA\Massarchiv\cutout-venv"
@@ -118,14 +122,16 @@ Express (server/, nur 127.0.0.1:4215)
    ├── llm/: Auslesen, Chat und Modell-Liste über Ollama, Anthropic, OpenAI, Gemini
    ├── wishlist/: einmaliges Auslesen nach dem Stern (setzt nach Neustart fort)
    ├── cutout/: Freistellen über einen Python-Arbeiter (ONNX Runtime, CUDA oder CPU)
+   ├── prices/: Weidian-Preise und EZB-Kurs (feste Ziele, keine Weiterleitungen)
+   ├── setup/: Abhängigkeiten prüfen und installieren (winget, pip, Modell mit Prüfsumme, Ollama)
    └── drops/: neue Alben der Favoriten
 Leinwand-Server (server/web/, nur 127.0.0.1:4216, eigene Herkunft, nur lesend)
-   └── yupoo/: Seller-Seiten, Fotos und Gestaltung abrufen und umschreiben
+   └── yupoo/: Seller-Seiten, Fotos und Gestaltung abrufen, umschreiben und auf der Platte zwischenspeichern
 shared/: Passform-Engine, Schema, Migration, Filter, Yupoo-Adressen, Modell-Katalog
 ```
 
 - **Local-first:** Der Server bindet nur an `127.0.0.1`, prüft Host- und Origin-Header (Schutz vor DNS-Rebinding und CSRF) und startet nur bekannte Browser-Programme.
-- **Leinwand:** Yupoo verbietet das Einbetten seiner Seiten. Ein zweiter, nur lesender Server lädt sie deshalb selbst, entfernt Skripte, Handler und Einbettungen, schreibt Links und Fotos um und erlaubt per CSP genau ein kleines Brückenskript. Das iframe läuft in einer Sandbox ohne Zugriff auf die Daten der App. Abgerufen wird nur bei Yupoo-Sellern, `photo.yupoo.com` und `s.yupoo.com`; jede Weiterleitung wird neu geprüft. Klickt man ein Albumfoto an, meldet die Brücke nur Nummer und Lage; die Adresse nimmt die App aus der Foto-Liste, die der Server beim Umschreiben erstellt hat. Für die Bildansicht gibt `/img` Fotos per CORS heraus, aber nur an die App selbst.
+- **Leinwand:** Yupoo verbietet das Einbetten seiner Seiten. Ein zweiter, nur lesender Server lädt sie deshalb selbst, entfernt Skripte, Handler und Einbettungen, schreibt Links und Fotos um und erlaubt per CSP genau ein kleines Brückenskript. Das iframe läuft in einer Sandbox ohne Zugriff auf die Daten der App. Abgerufen wird nur bei Yupoo-Sellern, `photo.yupoo.com` und `s.yupoo.com`; jede Weiterleitung wird neu geprüft. Klickt man ein Albumfoto an, meldet die Brücke nur Nummer und Lage; die Adresse nimmt die App aus der Foto-Liste, die der Server beim Umschreiben erstellt hat. Für die Bildansicht gibt `/img` Fotos per CORS heraus, aber nur an die App selbst. Der Leinwand-Server antwortet nur mit einem Schlüssel, den die App bei jedem Start neu bekommt; so kann keine fremde Webseite über Ladezeiten ablesen, welche Alben im Cache liegen.
 - **Daten:** JSON-Blobs in SQLite, an der Grenze validiert (`shared/schema.js`), mit Schemaversion für Migrationen. Defekte Zeilen werden übersprungen und gemeldet.
 - **Offline-fähig:** Schriften liegen im Projekt (Questrial und Geist Mono, beide SIL Open Font License); mit Ollama läuft auch die KI offline.
 
@@ -139,7 +145,7 @@ Nur wenn du einen Cloud-Anbieter einrichtest, verlassen Daten den Rechner:
 - **Stern:** einmal pro Teil das erste Albumfoto, kleine Vorschauen der übrigen Albumfotos, danach Tabellen- und Etikettfoto sowie Titel und Text des Albums.
 - **Chat:** deine Fragen, die gelernten Komfortfenster und, falls ein Teil ausgewählt ist, dessen Name, Größe und Rückmeldung.
 
-Mit Ollama bleibt auch das lokal. Öffnest du einen Seller oder prüft Maßarchiv die Drops deiner Favoriten, ruft dein Rechner Yupoo ab wie beim normalen Surfen; Yupoo sieht dabei deine IP-Adresse. Seller-Liste, Wunschliste und gespeicherte Fotos bleiben lokal.
+Mit Ollama bleibt auch das lokal. Öffnest du einen Seller oder prüft Maßarchiv die Drops deiner Favoriten, ruft dein Rechner Yupoo ab wie beim normalen Surfen; Yupoo sieht dabei deine IP-Adresse. Seller-Liste, Wunschliste, gespeicherte Fotos und der Yupoo-Cache bleiben lokal. „Preis holen“ schickt nur die Artikelnummer an Weidian; den Wechselkurs lädt Maßarchiv bei der EZB, ohne Daten von dir mitzuschicken. Das Versand-Fenster zeigt die Seite des Agenten direkt in deinem Browser, wie ein normaler Besuch; Maßarchiv schickt dem Agenten nichts, Gewicht und Maße überträgst du selbst. Der Server prüft vorher nur, ob sich die festen Rechner-Adressen einbetten lassen. Der Installer lädt nur aus festen Quellen: winget, PyPI, das Modell von GitHub (mit Prüfsumme) und Ollama.
 
 ## Lizenz
 

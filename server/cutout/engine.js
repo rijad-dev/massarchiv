@@ -40,8 +40,11 @@ export function resolveCutoutSetup(env = process.env, { exists = fs.existsSync, 
   return { python, model, reason };
 }
 
-export function createCutoutEngine({ setup, script, spawnImpl = spawn, idleMs = 5 * 60_000, readyTimeoutMs = 180_000, jobTimeoutMs = 120_000, log = () => {} }) {
-  const available = Boolean(setup?.python && setup?.model && !setup.reason);
+const usable = (s) => Boolean(s?.python && s?.model && !s.reason);
+
+export function createCutoutEngine({ setup: initialSetup, script, spawnImpl = spawn, idleMs = 5 * 60_000, readyTimeoutMs = 180_000, jobTimeoutMs = 120_000, log = () => {} }) {
+  let setup = initialSetup;
+  let available = usable(setup);
   let child = null;
   let ready = null;
   let provider = null;
@@ -165,5 +168,15 @@ export function createCutoutEngine({ setup, script, spawnImpl = spawn, idleMs = 
     return { available, provider, reason: setup?.reason ?? (lastError ? `Letzter Fehler: ${lastError}` : null), model: setup?.model ? path.basename(setup.model) : null };
   }
 
-  return { run, stop, status };
+  // Nach einer Installation: neue Einrichtung übernehmen, laufenden Arbeiter
+  // beenden; das nächste Bild startet frisch.
+  function refresh(next) {
+    stop();
+    setup = next;
+    available = usable(setup);
+    provider = null;
+    lastError = null;
+  }
+
+  return { run, stop, status, refresh };
 }

@@ -125,7 +125,7 @@ export async function openStore(dbPath) {
     },
     async saveDrops(list) {
       await tx(async () => {
-        for (const d of list) await db.run('INSERT OR IGNORE INTO drops (id, sellerId, albumId, seenAt, data) VALUES (?, ?, ?, NULL, ?)', d.id, d.sellerId, d.albumId, JSON.stringify(d));
+        for (const { seenAt = null, ...d } of list) await db.run('INSERT OR IGNORE INTO drops (id, sellerId, albumId, seenAt, data) VALUES (?, ?, ?, ?, ?)', d.id, d.sellerId, d.albumId, seenAt, JSON.stringify(d));
       });
       return list;
     },

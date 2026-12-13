@@ -5,13 +5,21 @@ import { CATEGORIES } from './categories.js';
 import { regionsFor } from './fit/feedback.js';
 import { WISH_STATUS, DISMISS_REASONS, IMPORT_STATES } from './wishlist.js';
 import { parseYupooUrl } from './yupoo.js';
+import { MAX_WEIGHT_G } from './haul.js';
+import { AGENT_IDS } from './agents.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const UPLOAD_URL = /^\/uploads\/[A-Za-z0-9_.-]+$/;
 const YUPOO_PHOTO = /^https:\/\/photo\.yupoo\.com\/[A-Za-z0-9_.~%/-]+$/;
 const ALBUM_ID = /^\d{1,20}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PROVIDERS = ['ollama', 'anthropic', 'openai', 'gemini'];
+const PRICE_SOURCES = ['weidian', 'hand'];
+const RATE_SOURCES = ['ezb', 'hand'];
+const MAX_PRICE_CNY = 100_000;
+const MAX_PACKAGING_G = 5000;
+const MAX_BOX_CM = 200;
 const LENGTH_PREFS = ['kuerzer', 'egal', 'laenger'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -88,6 +96,57 @@ function checkFeedback(feedback, category, errors) {
   }
 }
 
+// Haul: Gewicht in ganzen Gramm, Preis in ¥ mit Quelle, Haul-Vermerk.
+function checkWeight(v, errors) {
+  if (v === undefined || v === null) return;
+  if (!Number.isInteger(v) || v < 1 || v > MAX_WEIGHT_G) errors.push(`Gewicht muss eine ganze Zahl von 1 bis ${MAX_WEIGHT_G} g sein.`);
+}
+
+function checkPrice(p, errors) {
+  if (p === undefined || p === null) return;
+  if (!isObj(p)) {
+    errors.push('Preis ist ungültig.');
+    return;
+  }
+  if (typeof p.cny !== 'number' || !Number.isFinite(p.cny) || p.cny <= 0 || p.cny > MAX_PRICE_CNY) errors.push(`Preis muss über 0 und höchstens ${MAX_PRICE_CNY} ¥ sein.`);
+  if (!PRICE_SOURCES.includes(p.source)) errors.push('Unbekannte Preisquelle.');
+  if (!ISO.test(String(p.at ?? ''))) errors.push('Der Preis braucht ein Datum.');
+  optStr(p, 'sku', 80, errors, 'Größe beim Preis');
+}
+
+function checkHaul(h, errors) {
+  if (h === undefined || h === null) return;
+  if (!isObj(h)) {
+    errors.push('Haul-Angabe ist ungültig.');
+    return;
+  }
+  if (!ISO.test(String(h.at ?? ''))) errors.push('Die Haul-Angabe braucht ein Datum.');
+  optStr(h, 'size', 40, errors, 'Größe im Haul');
+}
+
+function checkHaulSettings(h, errors) {
+  if (!isObj(h)) {
+    errors.push('Haul-Einstellung ist ungültig.');
+    return;
+  }
+  const pack = h.packagingG;
+  if (pack !== undefined && pack !== null && (!Number.isInteger(pack) || pack < 0 || pack > MAX_PACKAGING_G)) errors.push(`Verpackung muss 0 bis ${MAX_PACKAGING_G} g sein.`);
+  if (h.agent !== undefined && h.agent !== null && !AGENT_IDS.includes(h.agent)) errors.push('Unbekannter Agent.');
+  if (h.box !== undefined && h.box !== null) {
+    const dims = isObj(h.box) ? [h.box.length, h.box.width, h.box.height] : [];
+    if (dims.length !== 3 || !dims.every((v) => Number.isInteger(v) && v >= 1 && v <= MAX_BOX_CM)) errors.push(`Paketmaße müssen ganze Zentimeter von 1 bis ${MAX_BOX_CM} sein.`);
+  }
+  const r = h.rate;
+  if (r === undefined || r === null) return;
+  if (!isObj(r)) {
+    errors.push('Wechselkurs ist ungültig.');
+    return;
+  }
+  if (typeof r.cnyPerEur !== 'number' || !(r.cnyPerEur >= 1 && r.cnyPerEur <= 20)) errors.push('Der Kurs muss zwischen 1 und 20 ¥ pro € liegen.');
+  if (!DAY.test(String(r.date ?? ''))) errors.push('Der Kurs braucht ein Datum.');
+  if (!RATE_SOURCES.includes(r.source)) errors.push('Unbekannte Kursquelle.');
+}
+
 export function validateGarment(g) {
   const errors = [];
   if (!isObj(g)) return { ok: false, errors: ['Kleidungsstück fehlt.'] };
@@ -110,6 +169,7 @@ export function validateGarment(g) {
   checkImages(g.images, g.thumbnail, errors);
   validateChart(g.chart, errors);
   checkFeedback(g.feedback, g.category, errors);
+  checkWeight(g.weightG, errors);
   return { ok: errors.length === 0, errors };
 }
 
@@ -170,6 +230,9 @@ export function validateHistoryEntry(h) {
   checkSource(h.source, errors);
   checkImport(h.import, errors);
   if (h.check !== undefined && h.check !== null && !isObj(h.check)) errors.push('check ist ungültig.');
+  checkWeight(h.weightG, errors);
+  checkPrice(h.price, errors);
+  checkHaul(h.haul, errors);
   return { ok: errors.length === 0, errors };
 }
 
@@ -233,5 +296,6 @@ export function validateAppSettings(s) {
       if (s.llm.explainEnabled !== undefined && typeof s.llm.explainEnabled !== 'boolean') errors.push('explainEnabled muss ja oder nein sein.');
     }
   }
+  if (s.haul !== undefined) checkHaulSettings(s.haul, errors);
   return { ok: errors.length === 0, errors };
 }

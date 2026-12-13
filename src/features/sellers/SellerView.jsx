@@ -55,7 +55,7 @@ export default function SellerView({ onOpen, onOpenAlbum }) {
         <button type="button" className="btn btn-accent" onClick={() => setAdding(true)}>Seller hinzufügen</button>
       </PageHead>
 
-      <Hotbar sellers={sellers} drops={drops} onOpenSeller={(seller, rect) => open(seller, rect)} onOpenAlbum={onOpenAlbum} onSeen={markDropsSeen} onCheck={checkDrops} />
+      <Hotbar sellers={sellers} drops={drops} onOpenSeller={(seller, rect) => open(seller, rect)} onOpenAlbum={onOpenAlbum} onSeen={markDropsSeen} onCheck={() => checkDrops({ force: true })} />
 
       {sellers.length === 0 ? (
         <div className="grid gap-4 pt-4 md:grid-cols-2">

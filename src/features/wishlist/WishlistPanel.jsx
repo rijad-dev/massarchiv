@@ -4,7 +4,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { X, Table2, Shirt, NotebookPen, Trash2, Undo2, Plus, ArrowLeftRight } from 'lucide-react';
+import { X, Table2, Shirt, NotebookPen, Trash2, Undo2, Plus, ArrowLeftRight, ShoppingBag } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { useAutosave } from '../../app/useAutosave.js';
@@ -14,8 +14,9 @@ import ChartEditor from '../add/ChartEditor.jsx';
 import { GarmentPlaceholder } from '../wardrobe/GarmentCard.jsx';
 import DismissMenu from './DismissMenu.jsx';
 import CutoutButton from '../wardrobe/CutoutButton.jsx';
-import { withCutout } from '../../lib/cutout.js';
+import { mergeServerChanges } from '../../app/merge.js';
 import Lightbox from '../../ui/Lightbox.jsx';
+import ImageStrip from '../../ui/ImageStrip.jsx';
 import CompareCard from '../compare/CompareCard.jsx';
 import ImportStatus from './ImportStatus.jsx';
 import { CATEGORIES } from '../../../shared/categories.js';
@@ -48,35 +49,20 @@ function Gallery({ entry, renderAction, renderCorner }) {
         {cover && renderAction && <div className="absolute bottom-2 left-2">{renderAction(current)}</div>}
         {cover && renderCorner && <div className="absolute bottom-2 right-2">{renderCorner(images[current], () => setIndex(0))}</div>}
       </div>
-      {images.length > 1 && (
-        <div className="scroll-soft mt-2 flex gap-2 overflow-x-auto pb-1" data-lenis-prevent>
-          {images.map((img, i) => (
-            <button
-              key={img.url}
-              type="button"
-              onClick={() => setIndex(i)}
-              className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-surface ${i === current ? 'border-ink shadow-[0_0_0_1px_var(--ink)]' : 'border-line'}`}
-              aria-label={`Foto ${i + 1}`}
-              aria-current={i === current}
-            >
-              <img src={img.url} alt="" loading="lazy" className="h-full w-full object-contain p-0.5" />
-            </button>
-          ))}
-        </div>
-      )}
+      <ImageStrip images={images} current={current} onSelect={setIndex} label="Foto" />
       {viewer && <Lightbox images={all} startIndex={images.length ? current : 0} origin={viewer} onClose={() => setViewer(null)} />}
     </div>
   );
 }
 
 export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, onNavigate }) {
-  const { wardrobe, profile, settings, saveHistory, deleteHistory, saveGarment, dismissWish, restoreWish, retryImport, readChart } = useArchive();
+  const { wardrobe, profile, settings, saveHistory, deleteHistory, saveGarment, dismissWish, restoreWish, retryImport, readChart, toggleHaul } = useArchive();
   const aiReady = Boolean(settings?.llm?.provider);
   const toast = useToast();
   const prefs = useMemo(() => ({ lengthPref: profile?.lengthPref }), [profile?.lengthPref]);
   const persist = useCallback((next, undoFrom) => saveHistory(next, { undoFrom }), [saveHistory]);
   const derive = (n) => ({ ...n, check: compactCheck(predictFit({ wardrobe, product: n, prefs, profile })) });
-  const { local, update, cancelPending } = useAutosave(entry, persist, { derive, reconcile: withCutout });
+  const { local, update, cancelPending } = useAutosave(entry, persist, { derive, reconcile: mergeServerChanges });
   const [open, setOpen] = useState(entry.chart ? null : 'chart');
   const [picked, setSize] = useState(null);
   const [dismissing, setDismissing] = useState(false);
@@ -100,6 +86,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
       productNote: local.productNote ?? '', links: local.links ?? [], colors: local.colors ?? [], chart: local.chart ?? null,
       images: local.images ?? [], thumbnail: local.thumbnail ?? null, ownedSize: local.chart ? size || null : null, sizeText: local.chart ? '' : size,
       feedback: null, feedbackConfirmed: false, fit: 'Ungetragen / unsicher', fitNote: '', flags: {}, createdAt: now,
+      ...(Number.isInteger(local.weightG) ? { weightG: local.weightG } : {}),
       ...(live.hasBasis ? { origin: { historyId: local.id, predictedSize: live.recommended, verdict: rec?.verdict ?? null, confidence: live.confidence, engineVersion: live.engineVersion, at: now } } : {}),
     };
     try {
@@ -224,6 +211,9 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
               {!local.chart && <input className="input h-9 w-28" value={size} onChange={(e) => setSize(e.target.value)} placeholder="Größe" aria-label="Gekaufte Größe" />}
               <button type="button" className="btn btn-accent" disabled={!size} onClick={buy}>Gekauft in {size || '…'}: in Garderobe</button>
               <button type="button" className="btn" onClick={() => setDismissing(true)}>Will ich nicht</button>
+              <button type="button" className={local.haul ? 'btn btn-dark' : 'btn'} aria-pressed={Boolean(local.haul)} onClick={() => toggleHaul(local, { size }).catch(() => {})}>
+                <ShoppingBag size={15} strokeWidth={1.5} aria-hidden /> {local.haul ? 'Im Haul' : 'In den Haul'}
+              </button>
             </div>
           )
         ) : (

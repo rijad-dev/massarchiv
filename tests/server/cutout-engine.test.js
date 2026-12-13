@@ -98,6 +98,20 @@ describe('Freistellen: Arbeiter', () => {
     expect(f.spawned).toHaveLength(0);
   });
 
+  it('übernimmt nach einer Installation die neue Einrichtung und startet frisch', async () => {
+    const f = fakeSpawn();
+    const engine = createCutoutEngine({ setup: { python: null, model: null, reason: 'Python-Umgebung fehlt.' }, script: 'worker.py', spawnImpl: f.impl });
+    expect(engine.status().available).toBe(false);
+    engine.refresh(SETUP);
+    expect(engine.status()).toMatchObject({ available: true, reason: null, model: 'model.onnx' });
+    await engine.run('in.jpg', 'out.webp');
+    engine.refresh({ ...SETUP, model: 'neu.onnx' });
+    expect(f.spawned[0].child.killed).toBe(true);
+    await engine.run('in.jpg', 'out.webp');
+    expect(f.spawned[1].env.MASSARCHIV_CUTOUT_MODEL).toBe('neu.onnx');
+    engine.stop();
+  });
+
   it('beendet den Arbeiter nach Leerlauf', async () => {
     const f = fakeSpawn();
     const engine = createCutoutEngine({ setup: SETUP, script: 'worker.py', spawnImpl: f.impl, idleMs: 30 });

@@ -5,6 +5,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { dismissEntry, restoreEntry, isImporting } from '../../shared/wishlist.js';
+import { bestShopLink } from '../../shared/shops.js';
 import { dominantColors } from '../lib/images.js';
 import { useToast } from './toast.jsx';
 
@@ -261,6 +262,30 @@ export function ArchiveProvider({ children }) {
     }
   }, [fail]);
 
+  // Haul: Preis bei Weidian holen (der Server packt Agenten-Links aus).
+  const fetchHaulPrice = useCallback(async (entry, { quiet = false } = {}) => {
+    try {
+      const saved = await api.post(`/api/haul/${encodeURIComponent(entry.id)}/price`, { size: entry.haul?.size ?? '' });
+      patch('history', (list) => upsert(list, saved));
+      return saved;
+    } catch (e) {
+      if (!quiet) fail(e);
+      throw e;
+    }
+  }, [fail]);
+
+  // Teil in den Haul legen oder herausnehmen, mit „Rückgängig“. Beim Hineinlegen
+  // holt Maßarchiv einmal den Preis, wenn ein Weidian-Link da ist und keiner
+  // von Hand eingetragen wurde.
+  const toggleHaul = useCallback(async (entry, { size } = {}) => {
+    const adding = !entry.haul;
+    const next = { ...entry, haul: adding ? { at: new Date().toISOString(), ...(size ? { size: String(size).slice(0, 40) } : {}) } : null };
+    const saved = await persistHistory(next);
+    toast.show(adding ? 'Im Haul' : 'Aus dem Haul genommen', { key: `haul:${entry.id}`, action: { label: 'Rückgängig', onClick: () => persistHistory(entry).catch(() => {}) } });
+    if (adding && entry.price?.source !== 'hand' && bestShopLink(entry.links)?.shop === 'weidian') fetchHaulPrice(saved, { quiet: true }).catch(() => {});
+    return saved;
+  }, [persistHistory, toast, fetchHaulPrice]);
+
   // Seller: sofort anzeigen, bei Fehlern (z. B. sechster Favorit) zurückrollen.
   const persistSeller = useCallback(async (seller) => {
     let before = null;
@@ -324,12 +349,33 @@ export function ArchiveProvider({ children }) {
   }, [toast]);
 
   // Beim Öffnen des Seller-Tabs: veraltete Favoriten prüfen lassen, dann nachsehen.
-  const checkDrops = useCallback(async () => {
+  // Beim Öffnen des Seller-Tabs: Prüfung im Hintergrund, später nachsehen.
+  // Auf Knopfdruck (force): alle Favoriten sofort prüfen und das Ergebnis
+  // melden. Neue Alben meldet refreshDrops selbst, pro Seller.
+  const checkDrops = useCallback(async ({ force = false } = {}) => {
+    if (!force) {
+      try {
+        await api.post('/api/drops/check');
+      } catch { /* Prüfung ist nur ein Angebot */ }
+      setTimeout(refreshDrops, 12_000);
+      return null;
+    }
     try {
-      await api.post('/api/drops/check');
-    } catch { /* Prüfung ist nur ein Angebot */ }
-    setTimeout(refreshDrops, 12_000);
-  }, [refreshDrops]);
+      const result = await api.post('/api/drops/check', { force: true }, { timeout: 75_000 });
+      await refreshDrops();
+      if (result?.pending) {
+        toast.show('Die Prüfung läuft noch; neue Alben erscheinen gleich hier.', { key: 'drops-check' });
+      } else if (result && !result.fresh) {
+        const who = result.checked === 1 ? 'Favorit' : `Alle ${result.checked} Favoriten`;
+        const failed = result.errors?.length ? `, ${result.errors.length} gerade nicht erreichbar` : '';
+        toast.show(`${who} geprüft: nichts Neues${failed}`, { key: 'drops-check' });
+      }
+      return result;
+    } catch (e) {
+      fail(e);
+      return null;
+    }
+  }, [refreshDrops, toast, fail]);
 
   const markDropsSeen = useCallback(async ({ ids, sellerId }) => {
     const at = new Date().toISOString();
@@ -395,10 +441,10 @@ export function ArchiveProvider({ children }) {
 
   const value = useMemo(() => ({
     status, error, ...data, reload: load, focusId, setFocusId, highlightId, highlight,
-    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage,
+    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul,
     starAlbum, unstarWish, retryImport, readChart,
     saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings,
-  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, starAlbum, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
+  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul, starAlbum, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
 
   return <ArchiveContext.Provider value={value}>{children}</ArchiveContext.Provider>;
 }

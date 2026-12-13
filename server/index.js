@@ -17,6 +17,14 @@ import { createWebApp } from './web/app.js';
 import { createImporter } from './wishlist/importer.js';
 import { resolveCutoutSetup, createCutoutEngine } from './cutout/engine.js';
 import { cutoutRouter } from './routes/cutout.js';
+import { haulRouter } from './routes/haul.js';
+import { createFx } from './prices/fx.js';
+import { shippingRouter } from './routes/shipping.js';
+import { createSetupChecks } from './setup/checks.js';
+import { createInstaller } from './setup/installer.js';
+import { createSetupActions } from './setup/actions.js';
+import { systemDeps } from './setup/system.js';
+import { setupRouter } from './routes/setup.js';
 import { wishlistRouter } from './routes/wishlist.js';
 import { createDropWatcher } from './drops/watcher.js';
 import { dropsRouter } from './routes/drops.js';
@@ -51,6 +59,15 @@ const cutoutEngine = createCutoutEngine({
   script: path.join(config.root, 'scripts', 'cutout_worker.py'),
   log: (line) => { if (/error|traceback|fehler/i.test(line)) console.warn('Freistellen:', line.slice(0, 300)); },
 });
+// Abhängigkeiten in den Einstellungen: Stand prüfen und Fehlendes installieren.
+// Danach übernimmt das Freistellen die neue Einrichtung.
+const setupSystem = systemDeps();
+const setupChecks = createSetupChecks(setupSystem);
+const installer = createInstaller({
+  checks: setupChecks,
+  actions: createSetupActions({ sys: setupSystem, root: config.root }),
+  onDone: () => cutoutEngine.refresh(resolveCutoutSetup()),
+});
 const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir, cutout: cutoutEngine });
 const watcher = createDropWatcher({ store, yupoo });
 
@@ -72,6 +89,9 @@ const app = createApp({ config, store, getPort: () => port, extraRouters: [
   dropsRouter({ store, watcher }),
   wishlistRouter({ importer }),
   cutoutRouter({ store, engine: cutoutEngine, uploadsDir: config.uploadsDir }),
+  haulRouter({ store, fx: createFx() }),
+  shippingRouter(),
+  setupRouter({ checks: setupChecks, installer }),
   webInfo,
 ] });
 const { dailyBackup } = createBackups({ store, dir: config.backupsDir });

@@ -1,4 +1,5 @@
-// Einstellungen: KI-Anbieter zum Auslesen (umschaltbar), Browser, Sicherung.
+// Einstellungen: KI-Anbieter zum Auslesen (umschaltbar), Abhängigkeiten,
+// Browser, Sicherung.
 // Der API-Key wird nur gesendet, nie wieder angezeigt.
 
 import React, { useState } from 'react';
@@ -6,7 +7,7 @@ import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { PageHead } from '../../ui/parts.jsx';
 import ModelPicker from '../../ui/ModelPicker.jsx';
-import { useCutoutStatus } from '../../lib/cutout.js';
+import SetupSection from './SetupSection.jsx';
 import { api } from '../../lib/api.js';
 import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
 
@@ -26,25 +27,6 @@ function Section({ title, text, children }) {
       </div>
       <div>{children}</div>
     </section>
-  );
-}
-
-// Stand des Freistellens: GPU, CPU oder was fehlt.
-function CutoutStatus() {
-  const status = useCutoutStatus({ fresh: true });
-  if (!status) return <div className="skeleton h-5 w-64" aria-hidden />;
-  const text = !status.available
-    ? status.reason
-    : status.provider === 'cuda'
-      ? 'Bereit, rechnet auf der GPU (CUDA).'
-      : status.provider === 'cpu'
-        ? 'Rechnet auf der CPU, deutlich langsamer. Für die GPU fehlt onnxruntime-gpu oder das CUDA-Toolkit.'
-        : 'Eingerichtet. Ob GPU oder CPU, zeigt sich beim ersten Bild.';
-  return (
-    <div className="flex flex-col gap-1">
-      <p className={`text-[15px] ${status.available ? 'text-ink' : 'text-loose'}`}>{text}</p>
-      {status.model && <p className="t-mono text-[12px] text-ink-3">Modell: {status.model}</p>}
-    </div>
   );
 }
 
@@ -166,8 +148,8 @@ export default function SettingsView() {
           </div>
         </Section>
 
-        <Section title="Freistellen" text="Beim Stern und bei „Neues Teil“ verliert das Hauptbild seinen Hintergrund, im Panel geht es auch per Knopf. Rechnet lokal auf deinem Rechner, nichts geht ins Internet.">
-          <CutoutStatus />
+        <Section title="Abhängigkeiten" text="Was Freistellen und lokale KI brauchen, mit einem Klick installiert; nur Fehlendes wird geladen. Freistellen nimmt beim Stern und bei „Neues Teil“ den Hintergrund vom Hauptbild und rechnet lokal auf deinem Rechner.">
+          <SetupSection />
         </Section>
 
         <Section title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser.">

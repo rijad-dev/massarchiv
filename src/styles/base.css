@@ -285,6 +285,20 @@
       opacity: 1;
       transform: none;
     }
+    /* Liegt ein Teil im Haul, bleibt die gedrückte Tasche sichtbar; die
+       übrigen Aktionen erscheinen weiter erst beim Überfahren. */
+    .card-actions:has(> [aria-pressed='true']) {
+      opacity: 1;
+      transform: none;
+    }
+    .card-actions:has(> [aria-pressed='true']) > :not([aria-pressed='true']) {
+      opacity: 0;
+      transition: opacity 0.2s var(--ease-out);
+    }
+    .group:hover .card-actions > *,
+    .group:focus-within .card-actions > * {
+      opacity: 1;
+    }
   }
 
   .skeleton {
