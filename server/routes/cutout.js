@@ -9,23 +9,13 @@ import path from 'node:path';
 import express from 'express';
 import { isImporting } from '../../shared/wishlist.js';
 import { validateGarment, validateHistoryEntry } from '../../shared/schema.js';
+import { send, httpError } from './respond.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const UPLOAD = /^\/uploads\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/;
 const MAX_IMAGES = 40;
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
 const owns = (entity, url) => entity.thumbnail === url || (entity.images ?? []).some((i) => i?.url === url);
-
-const send = (fn) => async (req, res) => {
-  try {
-    res.json(await fn(req, res));
-  } catch (error) {
-    const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
-    if (status === 500) console.error(error);
-    if (!res.headersSent) res.status(status).json({ error: error.message });
-  }
-};
 
 export function cutoutRouter({ store, engine, uploadsDir, now = () => new Date().toISOString() }) {
   const r = express.Router();
@@ -39,19 +29,19 @@ export function cutoutRouter({ store, engine, uploadsDir, now = () => new Date()
   r.post('/cutout', send(async (req) => {
     const { kind, id, url } = req.body ?? {};
     const k = kinds[kind];
-    if (!k || !ID.test(String(id ?? '')) || !UPLOAD.test(String(url ?? ''))) throw fail(400, 'Ungültige Anfrage.');
+    if (!k || !ID.test(String(id ?? '')) || !UPLOAD.test(String(url ?? ''))) throw httpError(400, 'Ungültige Anfrage.');
     const entity = await k.get(id);
-    if (!entity) throw fail(404, 'Dieses Teil gibt es nicht.');
-    if (!owns(entity, url)) throw fail(400, 'Das Bild gehört nicht zu diesem Teil.');
-    if (kind === 'history' && isImporting(entity)) throw fail(409, 'Das Teil wird gerade ausgelesen. Gleich noch einmal versuchen.');
+    if (!entity) throw httpError(404, 'Dieses Teil gibt es nicht.');
+    if (!owns(entity, url)) throw httpError(400, 'Das Bild gehört nicht zu diesem Teil.');
+    if (kind === 'history' && isImporting(entity)) throw httpError(409, 'Das Teil wird gerade ausgelesen. Gleich noch einmal versuchen.');
     const status = engine.status();
-    if (!status.available) throw fail(503, status.reason ?? 'Freistellen ist nicht eingerichtet.');
+    if (!status.available) throw httpError(503, status.reason ?? 'Freistellen ist nicht eingerichtet.');
 
     const name = `${crypto.randomBytes(8).toString('hex')}.webp`;
     const output = path.join(uploadsDir, name);
     const discard = (code, message) => {
       fs.rmSync(output, { force: true });
-      return fail(code, message);
+      return httpError(code, message);
     };
     try {
       await engine.run(path.join(uploadsDir, path.basename(url)), output);

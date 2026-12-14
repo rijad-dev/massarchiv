@@ -5,14 +5,10 @@
 import express from 'express';
 import { validateSeller } from '../../shared/schema.js';
 import { parseSellerLinks, mergeSellers, MAX_FAVORITES } from '../../shared/sellers.js';
+import { wrap } from './respond.js';
 
 const MAX_BULK_TEXT = 200_000;
 const MAX_BULK_ADD = 500;
-
-const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((error) => {
-  console.error(error);
-  res.status(500).json({ error: error.message });
-});
 
 export function sellersRouter({ store, onFavorite } = {}) {
   const r = express.Router();

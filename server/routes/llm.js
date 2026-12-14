@@ -8,6 +8,7 @@ import { extractFromImages } from '../llm/extract.js';
 import { createModelLister } from '../llm/models.js';
 import { maskSettings } from './data.js';
 import { validateAppSettings } from '../../shared/schema.js';
+import { send as respond } from './respond.js';
 
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGES = 8;
@@ -54,14 +55,8 @@ function abortOnClose(res) {
   return ac.signal;
 }
 
-const send = (fn) => async (req, res) => {
-  try {
-    res.json(await fn(req, res));
-  } catch (error) {
-    const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
-    if (!res.headersSent && !res.writableEnded) res.status(status).json({ error: error.message });
-  }
-};
+// Ohne Log: Fehlertexte können Antworten der KI-Anbieter enthalten.
+const send = (fn) => respond(fn, { quiet: true });
 
 export function llmRouter({ store, fetchImpl } = {}) {
   const r = express.Router();

@@ -3,13 +3,9 @@
 // Knopfdruck (force) prüft sie alle Favoriten und wartet auf das Ergebnis.
 
 import express from 'express';
+import { wrap } from './respond.js';
 
 const ID = /^[A-Za-z0-9_:-]{1,140}$/;
-
-const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((error) => {
-  console.error(error);
-  res.status(500).json({ error: error.message });
-});
 
 export function dropsRouter({ store, watcher, waitMs = 60_000 }) {
   const r = express.Router();

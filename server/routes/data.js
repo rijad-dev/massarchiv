@@ -7,14 +7,10 @@ import { migrateAll, SCHEMA_VERSION } from '../../shared/migrate.js';
 import { deriveOverallFit } from '../../shared/fit/feedback.js';
 import { validateBrowserPath } from '../../browser-launcher.js';
 import { isImporting } from '../../shared/wishlist.js';
+import { wrap } from './respond.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CHAT_LIMIT = 30;
-
-const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((error) => {
-  console.error(error);
-  res.status(500).json({ error: error.message });
-});
 
 // API-Key verlässt den Server nie: Der Client erfährt nur, ob einer gesetzt ist.
 export function maskSettings(settings) {
