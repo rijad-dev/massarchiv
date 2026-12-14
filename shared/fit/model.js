@@ -22,6 +22,7 @@ import {
   MIN_OBS_FOR_OFFSET,
 } from './config.js';
 import { findDuplicates } from './duplicates.js';
+import { median, quantile } from './stats.js';
 
 // Fehlerfunktion nach Abramowitz/Stegun 7.1.26 (Fehler < 1,5e-7).
 function erf(x) {
@@ -49,12 +50,6 @@ export function labelProb(d, th, sigma, label) {
 
 export function labelProbs(d, th, sigma) {
   return [-2, -1, 0, 1, 2].map((l) => labelProb(d, th, sigma, l));
-}
-
-function median(nums) {
-  const s = [...nums].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
 // Bestätigte Rückmeldung pro Region, sonst die alte Gesamt-Passform für die
@@ -110,16 +105,6 @@ export function buildObservations(wardrobe) {
     }
   }
   return obs;
-}
-
-// Quantil einer diskreten Verteilung auf dem Gitter.
-function quantile(grid, post, q) {
-  let acc = 0;
-  for (let i = 0; i < grid.length; i++) {
-    acc += post[i];
-    if (acc >= q) return grid[i];
-  }
-  return grid[grid.length - 1];
 }
 
 // Bayes-Schätzung des Ideals auf einem Gitter.

@@ -9,6 +9,7 @@ import { decisiveRegions, regionAxes, axisRegion, REGION_LABELS } from './feedba
 import { normalCdf } from './model.js';
 import { ENGINE_VERSION, GRID_STEP, AXIS_WEIGHT } from './config.js';
 import { noBasis, utilityOf, sizeVerdict, rankSizes, brandMemory } from './scoring.js';
+import { median, quantile } from './stats.js';
 
 // Achse → Feld im Steckbrief.
 const BODY_FIELDS = { brust: 'brustumfang', bund: 'taillenumfang', huefte: 'hueftumfang' };
@@ -38,21 +39,6 @@ function bodyLabelProbs(b, min, max) {
     c(min) - c(min - STEP_OUT),
     c(min - STEP_OUT),
   ].map((p) => Math.max(0, p));
-}
-
-function median(nums) {
-  const s = [...nums].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-}
-
-function quantile(grid, post, q) {
-  let acc = 0;
-  for (let i = 0; i < grid.length; i++) {
-    acc += post[i];
-    if (acc >= q) return grid[i];
-  }
-  return grid[grid.length - 1];
 }
 
 function bodyObservations(wardrobe, axis) {

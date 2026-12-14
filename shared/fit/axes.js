@@ -1,10 +1,12 @@
 // Achsen-Katalog: freie Spaltennamen aus Größentabellen auf kanonische Maße
-// abbilden. Rein und ohne Abhängigkeiten, läuft in Browser und Node.
+// abbilden. Rein und ohne fremde Abhängigkeiten, läuft in Browser und Node.
 //
 // Reihenfolge ist Absicht: zuerst Körpermaße und bekannte Fehlzuordnungen
 // ausschließen, dann spezifische Achsen, zuletzt die Sammelbegriffe Länge und
 // Umfang. Was nicht eindeutig passt, bekommt keine Achse. Lieber eine Spalte
 // weniger vergleichen als die falsche.
+
+import { median } from './stats.js';
 
 export const AXIS_CLASS = { UMFANG: 'umfang', BREITE: 'breite', LAENGE: 'laenge' };
 
@@ -65,13 +67,6 @@ const RULES = [
   { axis: 'laenge', re: /(l(ä|ae)nge|length|longueur|衣长|衣長|裤长|裤長|l(æ|ae)ngde)/ },
   { axis: 'umfang', re: /(umfang|circumference)/ },
 ];
-
-function median(nums) {
-  const s = nums.filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-  if (!s.length) return NaN;
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-}
 
 // Ordnet einen Spaltennamen einer Achse zu.
 // `category` macht Schuh-Längen eindeutig, `values` entscheidet bei Höhe/Height.

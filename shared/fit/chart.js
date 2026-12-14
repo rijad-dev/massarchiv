@@ -7,6 +7,7 @@
 
 import { canonicalAxis, axisClassOf, AXIS_CLASS } from './axes.js';
 import { parseMeasureValue } from './parse.js';
+import { median } from './stats.js';
 
 // Plausible Spannen in cm für Erwachsenen-Kleidung: voller Umfang und flach gemessen.
 const KIND_RANGES = {
@@ -22,13 +23,6 @@ const FLAT_HEADER = /(1\s*\/\s*2|½|halb|flat|flach|breite|width)/;
 const FULL_HEADER = /(umfang|circumference|rund\b|around)/;
 
 const inRange = (v, [lo, hi]) => v >= lo && v <= hi;
-
-function median(nums) {
-  const s = nums.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!s.length) return NaN;
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-}
 
 function medianStep(nums) {
   const steps = [];
