@@ -1,4 +1,4 @@
-// Favoriten oben im Seller-Tab: die bis zu fünf Lieblings-Seller als Ordner,
+// Favoriten oben im Seller-Tab: die bis zu sechs Lieblings-Seller als Ordner,
 // gefüllt mit den Covern ihrer neuesten Drops. Neue Alben tragen einen blauen
 // Punkt; eine Datei öffnet das Album direkt in der Leinwand und gilt als
 // gesehen, der schwarze Knopf öffnet den Seller.
@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { useWebOrigin } from '../../lib/web.js';
 import { ago, clockTime } from '../../lib/format.js';
 import SellerFolder from './SellerFolder.jsx';
+import { MAX_FAVORITES } from '../../../shared/sellers.js';
 
 const NEXT_CHECK_MS = 20 * 60_000;
 
@@ -51,7 +52,7 @@ export default function Hotbar({ sellers, drops, onOpenSeller, onOpenAlbum, onSe
         )}
       </div>
       {favorites.length === 0 ? (
-        <p className="max-w-[60ch] text-[15px] text-ink-2">Markier bis zu 5 Seller mit dem Stern, dann siehst du hier ihre neuen Drops. Maßarchiv schaut alle 20 Minuten nach, solange es läuft.</p>
+        <p className="max-w-[60ch] text-[15px] text-ink-2">Markier bis zu {MAX_FAVORITES} Seller mit dem Stern, dann siehst du hier ihre neuen Drops. Maßarchiv schaut alle 20 Minuten nach, solange es läuft.</p>
       ) : (
         <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-8 md:mx-0 md:grid md:grid-cols-[repeat(auto-fill,minmax(264px,1fr))] md:justify-items-center md:overflow-visible md:px-0 md:pt-4">
           {folders.map(({ seller, drops: own, unseen }, i) => (

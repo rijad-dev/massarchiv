@@ -19,13 +19,13 @@ describe('Seller über die API', () => {
     expect((await t.request({ url: '/api/sellers' })).json).toHaveLength(2);
   });
 
-  it('erlaubt höchstens fünf Favoriten', async () => {
-    const { json } = await bulk(['a', 'b', 'c', 'd', 'e', 'f'].map((n) => `https://seller-${n}.x.yupoo.com/`).join('\n'));
-    for (const s of json.added.slice(0, 5)) {
+  it('erlaubt höchstens sechs Favoriten', async () => {
+    const { json } = await bulk(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => `https://seller-${n}.x.yupoo.com/`).join('\n'));
+    for (const s of json.added.slice(0, 6)) {
       expect((await t.request({ method: 'POST', url: '/api/sellers', body: { ...s, favorite: true } })).status).toBe(200);
     }
-    const sixth = await t.request({ method: 'POST', url: '/api/sellers', body: { ...json.added[5], favorite: true } });
-    expect(sixth.status).toBe(409);
+    const seventh = await t.request({ method: 'POST', url: '/api/sellers', body: { ...json.added[6], favorite: true } });
+    expect(seventh.status).toBe(409);
     // Ein bestehender Favorit darf weiter gespeichert werden.
     expect((await t.request({ method: 'POST', url: '/api/sellers', body: { ...json.added[0], favorite: true, note: 'neu' } })).status).toBe(200);
   });

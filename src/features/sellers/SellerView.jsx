@@ -1,5 +1,5 @@
 // Seller: alle Seller-Links untereinander, durchsuchbar und filterbar.
-// Oben die Favoriten (höchstens fünf) mit ihren neuen Drops. Ein Klick auf
+// Oben die Favoriten (höchstens sechs) mit ihren neuen Drops. Ein Klick auf
 // einen Seller öffnet ihn in der Leinwand.
 
 import React, { useEffect, useMemo, useState } from 'react';

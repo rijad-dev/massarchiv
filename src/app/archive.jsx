@@ -295,7 +295,7 @@ export function ArchiveProvider({ children }) {
     return saved;
   }, [persistHistory, toast, fetchHaulPrice]);
 
-  // Seller: sofort anzeigen, bei Fehlern (z. B. sechster Favorit) zurückrollen.
+  // Seller: sofort anzeigen, bei Fehlern (z. B. siebter Favorit) zurückrollen.
   const persistSeller = useCallback(async (seller) => {
     let before = null;
     setData((d) => {

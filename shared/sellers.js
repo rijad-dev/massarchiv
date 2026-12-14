@@ -1,11 +1,11 @@
 // Seller-Liste: Links aus beliebig eingefügtem Text erkennen (Yupoo-Seller
 // und andere Shop-Links), neue Seller anlegen, Doppelte überspringen,
-// höchstens fünf Favoriten, Suche, Schlagworte und Sortierung.
+// höchstens sechs Favoriten, Suche, Schlagworte und Sortierung.
 
 import { parseYupooUrl, sellerUrl } from './yupoo.js';
 import { foldText, matchesQuery } from './filter.js';
 
-export const MAX_FAVORITES = 5;
+export const MAX_FAVORITES = 6;
 export const MAX_TAGS = 12;
 
 // Trennt an Leerraum und typischen Satzzeichen um Links herum.

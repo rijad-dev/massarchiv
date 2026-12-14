@@ -48,8 +48,8 @@ describe('Favoriten, Suche und Filter', () => {
     make('feldweg', { tags: ['Hosen'], note: 'Strick', favorite: true, lastOpenedAt: '2026-12-11T10:00:00.000Z' }),
   ];
 
-  it('erlaubt höchstens fünf Favoriten', () => {
-    expect(MAX_FAVORITES).toBe(5);
+  it('erlaubt höchstens sechs Favoriten', () => {
+    expect(MAX_FAVORITES).toBe(6);
     expect(favoriteCount(list)).toBe(2);
   });
 

@@ -1,4 +1,4 @@
-// Seller-Routen: Liste, einzeln speichern (höchstens fünf Favoriten), viele
+// Seller-Routen: Liste, einzeln speichern (höchstens sechs Favoriten), viele
 // Links auf einmal einfügen, löschen. onFavorite meldet neue Favoriten an den
 // Drop-Wächter, damit er eine Grundlinie setzt.
 

@@ -1,4 +1,4 @@
-// Neue Drops der Favoriten (höchstens fünf). Geprüft wird Yupoos Galerie-Seite
+// Neue Drops der Favoriten (höchstens sechs). Geprüft wird Yupoos Galerie-Seite
 // eines Sellers (neueste Alben zuerst). Beim ersten Prüfen entsteht eine
 // Grundlinie (höchste Album-Nummer); damit der Ordner nicht leer bleibt,
 // kommen die vier neuesten Alben als „gesehen“ hinein. Dasselbe gilt für einen
