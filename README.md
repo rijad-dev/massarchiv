@@ -42,7 +42,7 @@ Die Bilder zeigen eine echte Garderobe mit echten Maßen; nur die Namen der Teil
 - **Verwandte Kategorien helfen mit Versatz.** Ein Hoodie sitzt weiter als ein T-Shirt. Solange eine Kategorie wenig eigene Daten hat, leiht sie sich das Fenster der Nachbarkategorie mit Versatz und größerer Unsicherheit. Haben beide Seiten genug Daten, wird der Versatz gelernt.
 - **Tabellen werden geprüft.** Halber oder ganzer Umfang, Zoll, Innensohlen in mm und Körpermaß-Tabellen werden erkannt. Spalten, bei denen das unklar bleibt, fließen nicht ein und landen zur Prüfung im Tab „Offen“.
 - **Ehrliches Urteil.** Pro Größe gibt es Regionen-Chips („Brust passt, Länge etwas kurz“). Die Empfehlung wiegt „zu eng“ schwerer als „zu weit“. Die Sicherheit kommt nur aus deinen Daten; fehlt die Basis, sagt die App, was fehlt, statt eine Größe zu erfinden.
-- **Messbar.** `npm run backtest` prüft die Engine per Leave-one-out gegen eine Kopie deiner eigenen Datenbank und vergleicht sie mit der Engine aus Version 1.
+- **Messbar.** `npm run backtest` prüft die Engine per Leave-one-out gegen eine Kopie deiner eigenen Datenbank.
 
 ## Funktionen
 

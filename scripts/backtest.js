@@ -1,16 +1,14 @@
-// Backtest: alte gegen neue Größen-Engine auf einer Kopie der echten Daten.
+// Backtest der Größen-Engine auf einer Kopie der echten Daten.
 //
-//   npm run backtest -- --db dev-data/wardrobe.db [--labels datei.local.json] [--table] [--write-labels datei.local.json]
+//   npm run backtest -- --db dev-data/wardrobe.db [--labels datei.local.json] [--details] [--table] [--write-labels datei.local.json]
 //
 // Liest die Datenbank nur schreibgeschützt. Leave-one-out: Jedes Teil mit
 // Rückmeldung wird herausgenommen und aus dem Rest vorhergesagt.
 //   Größentest: passt → eigene Größe, eng → größere, weit → kleinere Größe.
-//   Regionentest (nur neu): Label an der eigenen Größe exakt oder benachbart.
-// Läuft über vite-node, weil die alte Engine Importe ohne Dateiendung nutzt.
+//   Regionentest: Label an der eigenen Größe exakt oder benachbart.
 
 import fs from 'node:fs';
 import sqlite3 from 'sqlite3';
-import { computeSizeRecommendation } from './legacy-engine/sizeMatch';
 import {
   predictFit,
   suggestFeedback,
@@ -108,10 +106,10 @@ async function main() {
     return;
   }
 
-  const sizeTest = { old: { hit: 0, ok: 0, n: 0, none: 0 }, neu: { hit: 0, ok: 0, n: 0, none: 0 } };
+  const sizeTest = { hit: 0, ok: 0, n: 0, none: 0 };
   const details = [];
   const regionTest = { exact: 0, adjacent: 0, n: 0, covered: 0 };
-  const conf = { old: {}, neu: {} };
+  const conf = {};
   const rows = [];
 
   for (const g of wardrobe) {
@@ -122,26 +120,18 @@ async function main() {
     const truth = truthValue(g.feedback, g.category);
     if (!owned || truth === null) continue;
 
-    const othersRaw = wardrobeRaw.filter((x) => x.id !== g.id && dups.get(x.id) !== g.id && dups.get(g.id) !== x.id);
-    const others = wardrobe.filter((x) => othersRaw.some((o) => o.id === x.id));
+    const others = wardrobe.filter((x) => x.id !== g.id && dups.get(x.id) !== g.id && dups.get(g.id) !== x.id);
+    const res = predictFit({ wardrobe: others, product: { category: g.category, chart: g.chart, brand: g.brand } });
+    const rec = res.hasBasis ? res.recommended : null;
+    const hit = sizeHit(rec, owned, chart.sizes, truth);
+    sizeTest.n++;
+    if (hit === null) sizeTest.none++;
+    else if (hit) sizeTest.hit++;
+    if (sizeOk(rec, owned, chart.sizes, truth)) sizeTest.ok++;
+    const level = res.hasBasis ? res.confidence : 'keine';
+    conf[level] = (conf[level] ?? 0) + 1;
 
-    const oldRes = computeSizeRecommendation({ wardrobe: othersRaw, category: g.category, chart: g.chart, material: g.material });
-    const newRes = predictFit({ wardrobe: others, product: { category: g.category, chart: g.chart, brand: g.brand } });
-
-    const oldRec = oldRes.hasBasis ? oldRes.recommended : null;
-    const newRec = newRes.hasBasis ? newRes.recommended : null;
-    const oldHit = sizeHit(oldRec, owned, chart.sizes, truth);
-    const newHit = sizeHit(newRec, owned, chart.sizes, truth);
-    for (const [key, rec, hit] of [['old', oldRec, oldHit], ['neu', newRec, newHit]]) {
-      sizeTest[key].n++;
-      if (hit === null) sizeTest[key].none++;
-      else if (hit) sizeTest[key].hit++;
-      if (sizeOk(rec, owned, chart.sizes, truth)) sizeTest[key].ok++;
-    }
-    conf.old[oldRes.hasBasis ? oldRes.confidence : 'keine'] = (conf.old[oldRes.hasBasis ? oldRes.confidence : 'keine'] ?? 0) + 1;
-    conf.neu[newRes.hasBasis ? newRes.confidence : 'keine'] = (conf.neu[newRes.hasBasis ? newRes.confidence : 'keine'] ?? 0) + 1;
-
-    const ownedSize = newRes.sizes?.find((s) => s.size === owned);
+    const ownedSize = res.sizes?.find((s) => s.size === owned);
     for (const region of regionsFor(g.category)) {
       const truthLabel = g.feedback?.[region];
       if (!Number.isInteger(truthLabel)) continue;
@@ -155,30 +145,27 @@ async function main() {
       details.push(`| ${label(g)} | ${region} | ${Math.round(axisPred.value * 10) / 10} | ${Math.round(axisPred.ideal * 10) / 10} | ${valueLabel(region, truthLabel)} | ${valueLabel(region, axisPred.likely)} | ${p} |`);
     }
 
-    rows.push(`| ${label(g)} | ${g.category} | ${owned} | ${valueLabel(decisiveRegions(g.category)[0], truth)} | ${oldRes.hasBasis ? `${oldRes.recommended} (${oldRes.confidence})` : 'keine'} ${oldHit === null ? '' : oldHit ? '✓' : '✗'} | ${newRes.hasBasis ? `${newRes.recommended} (${newRes.confidence})` : 'keine'} ${newHit === null ? '' : newHit ? '✓' : '✗'} |`);
+    rows.push(`| ${label(g)} | ${g.category} | ${owned} | ${valueLabel(decisiveRegions(g.category)[0], truth)} | ${res.hasBasis ? `${res.recommended} (${res.confidence})` : 'keine'} ${hit === null ? '' : hit ? '✓' : '✗'} |`);
   }
 
+  const t = sizeTest;
   console.log(`# Backtest (${labels ? 'Labels aus Datei' : 'Notiz-Vorschläge als vorläufige Wahrheit'})\n`);
-  console.log('| Teil | Kategorie | eigene Größe | Wahrheit (Leitmaß) | alt | neu |');
-  console.log('|---|---|---|---|---|---|');
+  console.log('| Teil | Kategorie | eigene Größe | Wahrheit (Leitmaß) | Empfehlung |');
+  console.log('|---|---|---|---|---|');
   rows.forEach((r) => console.log(r));
   console.log('\n## Größentest (Leave-one-out)');
-  for (const key of ['old', 'neu']) {
-    const t = sizeTest[key];
-    console.log(`- ${key === 'old' ? 'Alt' : 'Neu'}: streng ${t.hit} von ${t.n} (${pct(t.hit, t.n)}), tolerant ${t.ok} von ${t.n} (${pct(t.ok, t.n)}), ohne Empfehlung: ${t.none}`);
-  }
+  console.log(`- Streng ${t.hit} von ${t.n} (${pct(t.hit, t.n)}), tolerant ${t.ok} von ${t.n} (${pct(t.ok, t.n)}), ohne Empfehlung: ${t.none}`);
   if (arg('details')) {
-    console.log('\n## Regionen im Detail (neu)');
+    console.log('\n## Regionen im Detail');
     console.log('| Teil | Region | Maß | Ideal | Wahrheit | Vorhersage | Wahrscheinlichkeiten −2/−1/0/+1/+2 |');
     console.log('|---|---|---|---|---|---|---|');
     details.forEach((d) => console.log(d));
   }
-  console.log('\n## Regionentest (neu, an der eigenen Größe)');
+  console.log('\n## Regionentest (an der eigenen Größe)');
   console.log(`- Abgedeckt: ${regionTest.covered} von ${regionTest.n}`);
   console.log(`- Exakt: ${regionTest.exact} (${pct(regionTest.exact, regionTest.covered)}), höchstens eine Stufe daneben: ${regionTest.adjacent} (${pct(regionTest.adjacent, regionTest.covered)})`);
   console.log('\n## Konfidenz-Verteilung');
-  console.log(`- Alt: ${JSON.stringify(conf.old)}`);
-  console.log(`- Neu: ${JSON.stringify(conf.neu)}`);
+  console.log(`- ${JSON.stringify(conf)}`);
 
   console.log('\n## Gespeicherte Analysen neu berechnet');
   console.log('| Datum | Produkt | Kategorie | alt | neu | Urteil |');
