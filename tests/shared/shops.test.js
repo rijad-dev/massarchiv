@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { shopLinkOf, bestShopLink } from '../../shared/shops.js';
+import { shopLinkOf, bestShopLink, findShopEntry } from '../../shared/shops.js';
 
 const enc = encodeURIComponent;
 const WD = 'https://weidian.com/item.html?itemID=1234567890';
@@ -58,5 +58,26 @@ describe('Shop-Links erkennen', () => {
     expect(bestShopLink([TB])).toMatchObject({ shop: 'taobao' });
     expect(bestShopLink(['https://lion.x.yupoo.com/albums/1'])).toBeNull();
     expect(bestShopLink(undefined)).toBeNull();
+  });
+});
+
+describe('Eintrag zu einem Shop-Artikel finden', () => {
+  const hit = shopLinkOf(WD);
+  it('findet den Eintrag über seine Quelle', () => {
+    const entries = [{ id: 'a', source: { kind: 'weidian', itemId: '1234567890' }, links: [] }];
+    expect(findShopEntry(entries, hit)?.id).toBe('a');
+  });
+
+  it('findet den Eintrag über einen seiner Links, auch über einen Agenten', () => {
+    const entries = [
+      { id: 'x', source: { kind: 'yupoo' }, links: ['https://example.com'] },
+      { id: 'b', source: { kind: 'yupoo' }, links: [`https://www.kakobuy.com/item/details?url=${enc(WD)}`] },
+    ];
+    expect(findShopEntry(entries, hit)?.id).toBe('b');
+  });
+
+  it('liefert null, wenn der Artikel nirgends steht', () => {
+    expect(findShopEntry([{ id: 'c', links: ['https://item.taobao.com/item.htm?id=555555'] }], hit)).toBeNull();
+    expect(findShopEntry(undefined, hit)).toBeNull();
   });
 });

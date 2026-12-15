@@ -22,7 +22,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { parseYupooUrl, albumUrl } from '../../shared/yupoo.js';
 import { mergeLinks } from '../../shared/links.js';
-import { shopLinkOf } from '../../shared/shops.js';
+import { shopLinkOf, findShopEntry } from '../../shared/shops.js';
 import { findTableInText } from '../../shared/tablepaste.js';
 import { predictFit } from '../../shared/fit/predict.js';
 import { compactCheck, SCHEMA_VERSION } from '../../shared/migrate.js';
@@ -288,8 +288,7 @@ export function createImporter({ store, yupoo, weidian, resolve = resolveLink, u
   // Derselbe Artikel steht schon da, wenn ein Eintrag ihn als Quelle hat oder
   // einen Link auf ihn trägt (etwa aus einem gemerkten Album).
   async function shopEntry(hit) {
-    return (await store.getHistory()).find((h) => (h.source?.kind === hit.shop && h.source?.itemId === hit.id)
-      || (h.links ?? []).some((l) => shopLinkOf(l)?.url === hit.url)) ?? null;
+    return findShopEntry(await store.getHistory(), hit);
   }
 
   // Link einfügen: Yupoo und Weidian liest der Server selbst. Taobao, Tmall

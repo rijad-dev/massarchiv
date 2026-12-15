@@ -96,3 +96,11 @@ export function bestShopLink(links) {
   const found = (Array.isArray(links) ? links : []).map((l) => shopLinkOf(l)).filter(Boolean);
   return found.find((f) => f.shop === 'weidian') ?? found[0] ?? null;
 }
+
+// Steht derselbe Artikel schon auf der Wunschliste? Ja, wenn ein Eintrag ihn
+// als Quelle hat oder einen Link auf ihn trägt (etwa aus einem gemerkten Album
+// oder über einen Agenten).
+export function findShopEntry(entries, hit) {
+  return (entries ?? []).find((h) => (h.source?.kind === hit.shop && h.source?.itemId === hit.id)
+    || (h.links ?? []).some((l) => shopLinkOf(l)?.url === hit.url)) ?? null;
+}

@@ -21,7 +21,18 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS sellers (id TEXT PRIMARY KEY, data TEXT);
   CREATE TABLE IF NOT EXISTS drops (id TEXT PRIMARY KEY, sellerId TEXT, albumId TEXT, seenAt TEXT, data TEXT);
   CREATE TABLE IF NOT EXISTS calc (id TEXT PRIMARY KEY, at TEXT, favorite INTEGER NOT NULL DEFAULT 0, data TEXT);
+  CREATE TABLE IF NOT EXISTS tiktok_persons (id TEXT PRIMARY KEY, data TEXT);
+  CREATE TABLE IF NOT EXISTS tiktok_promis (id TEXT PRIMARY KEY, data TEXT);
+  CREATE TABLE IF NOT EXISTS tiktok_posts (id TEXT PRIMARY KEY, data TEXT);
 `;
+
+// TikTok-Slides: Personen, Pool-Fotos und Posts (server/tiktok/service.js).
+const TIKTOK = { persons: 'tiktok_persons', promis: 'tiktok_promis', posts: 'tiktok_posts' };
+function tiktokTable(kind) {
+  const table = TIKTOK[kind];
+  if (!table) throw new Error(`Unbekannte TikTok-Tabelle: ${kind}`);
+  return table;
+}
 
 function parseRows(rows, label, extra) {
   const out = [];
@@ -224,6 +235,22 @@ export async function openStore(dbPath) {
       const r = await db.run('DELETE FROM calc WHERE favorite = 0');
       return { deleted: r.changes || 0 };
     },
+    async getTiktok(kind) { return parseRows(await db.all(`SELECT data FROM ${tiktokTable(kind)}`), `TikTok (${kind})`); },
+    async getTiktokItem(kind, id) { return parseOne(await db.get(`SELECT data FROM ${tiktokTable(kind)} WHERE id = ?`, id)); },
+    async saveTiktok(kind, item) {
+      await db.run(`INSERT OR REPLACE INTO ${tiktokTable(kind)} (id, data) VALUES (?, ?)`, item.id, JSON.stringify(item));
+      changed();
+      return item;
+    },
+    // Mehrere Einträge in einer Transaktion (Fertigstellen: Post und Foto zusammen).
+    async saveTiktokMany(list) {
+      await tx(async () => {
+        for (const { kind, item } of list) await db.run(`INSERT OR REPLACE INTO ${tiktokTable(kind)} (id, data) VALUES (?, ?)`, item.id, JSON.stringify(item));
+      });
+      changed();
+      return list.map((x) => x.item);
+    },
+    async deleteTiktok(kind, id) { await db.run(`DELETE FROM ${tiktokTable(kind)} WHERE id = ?`, id); changed(); return { id }; },
 
     async getMeta(key) {
       const row = await db.get('SELECT value FROM meta WHERE key = ?', key);

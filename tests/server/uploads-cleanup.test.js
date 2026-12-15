@@ -32,3 +32,20 @@ describe('Aufräumen verwaister Uploads', () => {
     expect(fs.readdirSync(path.join(tmp, 'trash'))).toHaveLength(1);
   });
 });
+
+describe('Aufräumen und TikTok-Ordner', () => {
+  it('lässt uploads/tiktok samt Unterordnern in Ruhe', async () => {
+    const dir = path.join(tmp, 'uploads');
+    const old = Date.now() / 1000 - 3 * 24 * 3600;
+    const files = [path.join(dir, 'tiktok', 'promis', 'aaaaaaaaaaaaaaaa.jpg'), path.join(dir, 'tiktok', 'posts', 'bbbbbbbbbbbbbbbb', 'cccccccccccccccc.jpg')];
+    for (const f of files) {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, 'x');
+      fs.utimesSync(f, old, old);
+    }
+    fs.utimesSync(path.join(dir, 'tiktok'), old, old);
+    await createUploads({ uploadsDir: dir, trashDir: path.join(tmp, 'trash'), store }).cleanupOrphans();
+    for (const f of files) expect(fs.existsSync(f)).toBe(true);
+    expect(fs.existsSync(path.join(tmp, 'trash'))).toBe(false);
+  });
+});

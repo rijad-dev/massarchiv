@@ -30,6 +30,8 @@ import { setupRouter } from './routes/setup.js';
 import { wishlistRouter } from './routes/wishlist.js';
 import { createDropWatcher } from './drops/watcher.js';
 import { dropsRouter } from './routes/drops.js';
+import { tiktokRouter } from './routes/tiktok.js';
+import { createTiktokService } from './tiktok/service.js';
 import express from 'express';
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
@@ -73,6 +75,8 @@ const installer = createInstaller({
 const appVersion = JSON.parse(fs.readFileSync(path.join(config.root, 'package.json'), 'utf8')).version;
 const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir, cutout: cutoutEngine });
 const watcher = createDropWatcher({ store, yupoo });
+// TikTok-Slides: Cover, Funde und Promi-Pool; Freistellen über denselben Arbeiter.
+const tiktok = createTiktokService({ store, engine: cutoutEngine, uploadsDir: config.uploadsDir, trashDir: config.uploadsTrashDir });
 
 // Herkünfte, die die Leinwand einbetten dürfen: die App selbst und der Vite-Dev-Server.
 const appOrigins = () => [
@@ -97,6 +101,7 @@ const app = createApp({ config, store, getPort: () => port, extraRouters: [
   shippingRouter(),
   setupRouter({ checks: setupChecks, installer }),
   extRouter({ importer, root: config.root, version: appVersion }),
+  tiktokRouter({ service: tiktok }),
   webInfo,
 ] });
 const { dailyBackup } = createBackups({ store, dir: config.backupsDir });
@@ -158,6 +163,7 @@ const server = app.listen(config.port, '127.0.0.1', () => {
   housekeeping();
   // Auslesen, das ein Neustart unterbrochen hat, dort fortsetzen, wo es stand.
   importer.resumeAll().catch((e) => console.error('Fortsetzen des Auslesens fehlgeschlagen:', e.message));
+  tiktok.resume().catch((e) => console.error('Fortsetzen der TikTok-Aufträge fehlgeschlagen:', e.message));
   // Drops der Favoriten: alle 20 Minuten, die erste Prüfung kurz nach dem Start.
   watcher.start();
   setTimeout(() => watcher.checkStale().catch(() => {}), 15_000).unref();

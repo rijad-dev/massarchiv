@@ -5,6 +5,8 @@
 // verschoben (Schutz vor Datenverlust, falls der Server einmal gegen eine
 // leere oder fremde Datenbank läuft). Frische Dateien (5 Minuten) bleiben
 // unangetastet, weil die referenzierende Zeile erst kurz nach dem Upload kommt.
+// Unterordner bleiben immer liegen: uploads/tiktok/ verwalten die TikTok-Slides
+// selbst (server/tiktok/files.js).
 
 import fs from 'node:fs';
 import path from 'node:path';
