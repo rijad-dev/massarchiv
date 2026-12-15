@@ -44,7 +44,7 @@ function Entry({ entry, onUse, onToggleFavorite, onDelete }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0 }}
       transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-      className="group/entry relative rounded-[10px] hover:bg-canvas focus-within:bg-canvas"
+      className="calc-entry relative rounded-[10px] hover:bg-canvas focus-within:bg-canvas"
     >
       <button type="button" className="block w-full rounded-[10px] py-2.5 pl-3 pr-20 text-left" onClick={() => onUse(entry)} title="Ergebnis in den Rechner übernehmen">
         <span className="t-mono block truncate text-[12px] text-ink-3">
@@ -63,7 +63,7 @@ function Entry({ entry, onUse, onToggleFavorite, onDelete }) {
           aria-label={fav ? 'Aus den Favoriten nehmen' : 'Als Favorit merken'}
           title={fav ? 'Aus den Favoriten nehmen' : 'Als Favorit merken'}
           onClick={() => onToggleFavorite(entry)}
-          className={`grid h-8 w-8 place-items-center rounded-full transition-colors ${fav ? 'text-accent' : 'text-ink-3 opacity-0 hover:text-ink focus-visible:opacity-100 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100'}`}
+          className={`calc-entry-action grid h-8 w-8 place-items-center rounded-full transition-colors ${fav ? 'text-accent' : 'text-ink-3 hover:text-ink'}`}
         >
           <motion.span key={String(fav)} initial={fav ? { scale: 0.4, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 16 }}>
             <Star size={16} strokeWidth={1.5} fill={fav ? 'currentColor' : 'none'} />
@@ -74,7 +74,7 @@ function Entry({ entry, onUse, onToggleFavorite, onDelete }) {
           aria-label="Aus dem Verlauf löschen"
           title="Aus dem Verlauf löschen"
           onClick={() => onDelete(entry)}
-          className="grid h-8 w-8 place-items-center rounded-full text-ink-3 opacity-0 transition-colors hover:text-tight focus-visible:opacity-100 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"
+          className="calc-entry-action grid h-8 w-8 place-items-center rounded-full text-ink-3 transition-colors hover:text-tight"
         >
           <X size={15} strokeWidth={1.5} />
         </button>

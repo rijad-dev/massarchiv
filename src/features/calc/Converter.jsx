@@ -7,8 +7,8 @@ import { parseAmount } from '../../../shared/calc.js';
 import { formatYuan, formatEuro } from '../../lib/format.js';
 
 const SIDES = {
-  'cny-eur': { title: 'Yuan in Euro', tag: '¥ → €', symbol: '¥', input: 'Betrag in Yuan', from: formatYuan, to: formatEuro, convert: (n, r) => n / r },
-  'eur-cny': { title: 'Euro in Yuan', tag: '€ → ¥', symbol: '€', input: 'Betrag in Euro', from: formatEuro, to: formatYuan, convert: (n, r) => n * r },
+  'cny-eur': { title: 'Yuan in Euro', tag: '¥ → €', symbol: '¥', name: 'betrag-yuan', input: 'Betrag in Yuan', from: formatYuan, to: formatEuro, convert: (n, r) => n / r },
+  'eur-cny': { title: 'Euro in Yuan', tag: '€ → ¥', symbol: '€', name: 'betrag-euro', input: 'Betrag in Euro', from: formatEuro, to: formatYuan, convert: (n, r) => n * r },
 };
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -41,6 +41,7 @@ export default function Converter({ direction, rate, value, onChange, onSave }) 
           <span className="t-mono pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[17px] text-ink-3" aria-hidden>{side.symbol}</span>
           <input
             id={`${id}-in`}
+            name={side.name}
             className="input t-mono h-12 pl-9 text-[18px]"
             inputMode="decimal"
             autoComplete="off"

@@ -73,7 +73,7 @@ export default function Keypad({ state, pressed, onPress }) {
             data-pressed={pressed === key.k || undefined}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPress(key.k)}
-            className={`t-mono grid h-14 select-none place-items-center rounded-[10px] text-[21px] transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] data-[pressed]:scale-[0.97] data-[pressed]:brightness-90 ${LOOK[key.kind ?? 'digit']} ${key.className ?? ''}`}
+            className={`t-mono grid h-14 touch-manipulation select-none place-items-center rounded-[10px] text-[21px] transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] data-[pressed]:scale-[0.97] data-[pressed]:brightness-90 ${LOOK[key.kind ?? 'digit']} ${key.className ?? ''}`}
           >
             {key.icon ? <Delete size={21} strokeWidth={1.5} aria-hidden /> : key.k}
           </button>
