@@ -27,6 +27,7 @@ import { wishStatus, isImporting, DISMISS_REASONS } from '../../../shared/wishli
 import { parseYupooUrl } from '../../../shared/yupoo.js';
 import { shortDate, uid, garmentTitle } from '../../lib/format.js';
 import { priceText, linkLabel } from './wish.js';
+import { useFxRate } from '../../lib/fx.js';
 
 function Gallery({ entry, renderAction, renderCorner }) {
   const images = entry.images ?? [];
@@ -68,6 +69,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
   const [dismissing, setDismissing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newLink, setNewLink] = useState('');
+  const { rate } = useFxRate();
   const live = useMemo(() => predictFit({ wardrobe, product: local, prefs, profile }), [wardrobe, local, prefs, profile]);
   const size = picked ?? live.recommended ?? '';
   const status = wishStatus(local);
@@ -151,7 +153,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
 
       <div className="mb-4 mt-4 min-w-0">
         <div className="t-h3 truncate">{local.name || local.brand || 'Ohne Namen'}</div>
-        <div className="t-mono truncate text-[12px] text-ink-2">{[local.brand, local.category, priceText(local)].filter(Boolean).join(' · ')}</div>
+        <div className="t-mono truncate text-[12px] text-ink-2">{[local.brand, local.category, priceText(local, rate)].filter(Boolean).join(' · ')}</div>
       </div>
 
       <ImportStatus entry={local} onRetry={retryImport} aiReady={aiReady} onSettings={onNavigate ? () => onNavigate('einstellungen') : undefined} />

@@ -1,9 +1,15 @@
 // Kleine Helfer für die Wunschliste in der Oberfläche.
 
-import { priceFromTitle, formatPrice } from '../../../shared/yupoo.js';
+import { priceOf, cnyToEur } from '../../../shared/haul.js';
+import { formatYuan, formatEuro } from '../../lib/format.js';
 
-export function priceText(entry) {
-  return formatPrice(priceFromTitle(entry?.source?.title ?? ''));
+// Preis wie im Haul (von Hand vor Weidian vor Albumtitel), mit Kurs auch in
+// Euro: „¥229 ≈ 31,85 €“. Ohne Kurs nur Yuan, ohne Preis leer.
+export function priceText(entry, rate = null) {
+  const price = priceOf(entry);
+  if (!price) return '';
+  const eur = rate ? cnyToEur(price.cny, rate.cnyPerEur) : null;
+  return eur === null ? formatYuan(price.cny) : `${formatYuan(price.cny)} ≈ ${formatEuro(eur)}`;
 }
 
 // Beschriftung für Links: bekannte Shops und Agenten beim Namen, sonst der Host.

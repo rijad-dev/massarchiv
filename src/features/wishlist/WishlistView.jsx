@@ -19,6 +19,7 @@ import { compactCheck } from '../../../shared/migrate.js';
 import { wishStatus, isImporting, dismissLabel } from '../../../shared/wishlist.js';
 import { shortDate } from '../../lib/format.js';
 import { priceText } from './wish.js';
+import { useFxRate } from '../../lib/fx.js';
 
 const DEFAULTS = { list: 'wunsch', category: '', query: '', sort: 'neu' };
 const GROUP = { passt: 'passt', knapp: 'weit', 'passt-nicht': 'eng' };
@@ -91,6 +92,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
   const { history, wardrobe, profile, dismissWish, deleteWish, unstarWish, toggleHaul } = useArchive();
   const [filters, setFilters] = useViewFilters('wunschliste', DEFAULTS);
   const [selectedId, setSelectedId] = useState(null);
+  const { rate } = useFxRate();
 
   // Live-Urteil für jede Karte (rechnet nur neu, wenn sich Daten ändern).
   const entries = useMemo(() => history.map((h) => {
@@ -172,7 +174,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
                     busy={isImporting(h)}
                     onSelect={(id) => setSelectedId(id === selectedId ? null : id)}
                     badge={badgeOf(h)}
-                    meta={[priceText(h), shortDate(dismissedView ? h.dismissed?.at ?? h.date : h.date)].filter(Boolean).join(' · ')}
+                    meta={[priceText(h, rate), shortDate(dismissedView ? h.dismissed?.at ?? h.date : h.date)].filter(Boolean).join(' · ')}
                     actions={h.id === selectedId ? null : (
                       <>
                         {!dismissedView && !isImporting(h) && <HaulAction entry={h} onToggle={haul} />}

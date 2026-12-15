@@ -3,7 +3,7 @@
 // Preise kommen von Weidian, aus dem Albumtitel oder von Hand; der Kurs von
 // der EZB oder von Hand.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Truck } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
@@ -13,14 +13,12 @@ import Lightbox from '../../ui/Lightbox.jsx';
 import HaulRow from './HaulRow.jsx';
 import ShippingWindow from './ShippingWindow.jsx';
 import { DEFAULT_AGENT } from '../../../shared/agents.js';
-import { api } from '../../lib/api.js';
 import { haulTotals, cnyToEur, formatWeight, inHaul, DEFAULT_PACKAGING_G } from '../../../shared/haul.js';
 import { bestShopLink } from '../../../shared/shops.js';
 import { wishStatus } from '../../../shared/wishlist.js';
-import { shortDate } from '../../lib/format.js';
+import { shortDate, formatYuan, formatEuro } from '../../lib/format.js';
+import { useFxRate, refreshFx } from '../../lib/fx.js';
 
-const yuan = (n) => `¥${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(n)}`;
-const euro = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
 const rateText = (r) => String(r).replace('.', ',');
 
 function Line({ label, value, sub, strong = false }) {
@@ -41,20 +39,13 @@ export default function HaulView({ onNavigate }) {
   const items = useMemo(() => history.filter((h) => inHaul(h) && wishStatus(h) === 'wunsch'), [history]);
   const packagingG = settings?.haul?.packagingG ?? DEFAULT_PACKAGING_G;
   const totals = useMemo(() => haulTotals(items, { packagingG }), [items, packagingG]);
-  const [rate, setRate] = useState(settings?.haul?.rate ?? null);
-  const [rateError, setRateError] = useState('');
+  const { rate, error: rateError } = useFxRate();
   const [rateDraft, setRateDraft] = useState(null);
   const [packDraft, setPackDraft] = useState(null);
   const [busy, setBusy] = useState({});
   const [all, setAll] = useState(null);
   const [viewer, setViewer] = useState(null);
   const [shipping, setShipping] = useState(null);
-
-  // Kurs holen (die EZB-Antwort hält der Server zwölf Stunden).
-  const loadRate = () => api.get('/api/fx')
-    .then((r) => { setRate(r.rate); setRateError(''); })
-    .catch((e) => setRateError(e.message));
-  useEffect(() => { loadRate(); }, []);
 
   const save = (next) => saveHistory(next, { quiet: true }).catch(() => {});
 
@@ -109,12 +100,12 @@ export default function HaulView({ onNavigate }) {
     if (!(n > 1 && n < 20)) return;
     const next = { cnyPerEur: Math.round(n * 10000) / 10000, date: new Date().toISOString().slice(0, 10), source: 'hand' };
     await saveSettings({ haul: { ...settings?.haul, rate: next } }).catch(() => {});
-    setRate(next);
+    refreshFx();
   };
 
   const useEzb = async () => {
     await saveSettings({ haul: { ...settings?.haul, rate: null } }).catch(() => {});
-    loadRate();
+    refreshFx();
   };
 
   const openImages = (entry, el) => {
@@ -169,8 +160,8 @@ export default function HaulView({ onNavigate }) {
             </div>
             <Line label="Gesamtgewicht" value={formatWeight(totals.totalG)} strong />
             <div className="my-3 h-px bg-[#efefef]" />
-            <Line label="Warenwert" value={yuan(totals.cny)} sub={totals.unpriced ? `${totals.unpriced} ohne Preis` : null} strong />
-            <Line label="In Euro" value={eur !== null ? `≈ ${euro(eur)}` : '–'} strong />
+            <Line label="Warenwert" value={formatYuan(totals.cny)} sub={totals.unpriced ? `${totals.unpriced} ohne Preis` : null} strong />
+            <Line label="In Euro" value={eur !== null ? `≈ ${formatEuro(eur)}` : '–'} strong />
             <div className="mt-2 text-[12px] text-ink-3">
               {rateDraft !== null ? (
                 <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); commitRate(); }}>

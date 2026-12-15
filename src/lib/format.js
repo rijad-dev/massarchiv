@@ -19,6 +19,19 @@ export function shortDate(iso) {
   return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
+// Geldbeträge: Yuan mit Tausenderpunkt und bis zu zwei Nachkommastellen,
+// Euro als Währung („31,85 €“).
+const YUAN = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+
+export function formatYuan(n) {
+  return Number.isFinite(n) ? `¥${YUAN.format(n)}` : '';
+}
+
+export function formatEuro(n) {
+  return Number.isFinite(n) ? EURO.format(n) : '';
+}
+
 export function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
 }

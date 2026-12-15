@@ -9,11 +9,10 @@ import { GarmentPlaceholder } from '../wardrobe/GarmentCard.jsx';
 import { coverImage } from '../wardrobe/garment.js';
 import { itemWeight, priceOf, MAX_WEIGHT_G } from '../../../shared/haul.js';
 import { bestShopLink } from '../../../shared/shops.js';
-import { shortDate } from '../../lib/format.js';
+import { shortDate, formatYuan } from '../../lib/format.js';
 
 const SOURCE = { weidian: 'Weidian', yupoo: 'Albumtitel', hand: 'von Hand' };
 const SHOP = { weidian: 'Weidian', taobao: 'Taobao', tmall: 'Tmall', 1688: '1688' };
-const yuan = (n) => `¥${String(Math.round(n * 100) / 100).replace('.', ',')}`;
 
 function sourceText(p) {
   if (!p) return '';
@@ -142,7 +141,7 @@ export default function HaulRow({ entry, busy, onSave, onFetchPrice, onRemove, o
             onChange={(e) => setPriceText(e.target.value)}
             onBlur={commitPrice}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-            placeholder={price && price.source !== 'hand' ? yuan(price.cny) : '¥ von Hand'}
+            placeholder={price && price.source !== 'hand' ? formatYuan(price.cny) : '¥ von Hand'}
             aria-label="Preis in Yuan"
             aria-invalid={Boolean(priceError)}
           />
@@ -150,7 +149,7 @@ export default function HaulRow({ entry, busy, onSave, onFetchPrice, onRemove, o
             <RefreshCw size={15} strokeWidth={1.5} className={busy ? 'animate-spin' : ''} />
           </button>
         </div>
-        <span className={`text-[12px] ${priceError ? 'text-tight' : 'text-ink-3'}`}>{priceError || (price ? `${yuan(price.cny)} · ${sourceText(price)}` : 'Noch kein Preis')}</span>
+        <span className={`text-[12px] ${priceError ? 'text-tight' : 'text-ink-3'}`}>{priceError || (price ? `${formatYuan(price.cny)} · ${sourceText(price)}` : 'Noch kein Preis')}</span>
       </div>
     </motion.li>
   );
