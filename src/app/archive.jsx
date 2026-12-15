@@ -283,6 +283,19 @@ export function ArchiveProvider({ children }) {
     }
   }, [fail]);
 
+  // Bildanzahl von doppel.fit (abgelesen von der Erweiterung im eingebetteten
+  // Tab). Nur speichern, wenn sie sich geändert hat; Fehler bleiben still.
+  const saveDoppelCount = useCallback(async (entry, count) => {
+    if (!entry || entry.doppel?.count === count) return null;
+    try {
+      const saved = await api.post(`/api/history/${encodeURIComponent(entry.id)}/doppel`, { count });
+      patch('history', (list) => upsert(list, saved));
+      return saved;
+    } catch {
+      return null;
+    }
+  }, []);
+
   // Teil in den Haul legen oder herausnehmen, mit „Rückgängig“. Beim Hineinlegen
   // holt Maßarchiv einmal den Preis, wenn ein Weidian-Link da ist und keiner
   // von Hand eingetragen wurde.
@@ -450,10 +463,10 @@ export function ArchiveProvider({ children }) {
 
   const value = useMemo(() => ({
     status, error, ...data, reload: load, focusId, setFocusId, highlightId, highlight,
-    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul,
+    saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, saveDoppelCount, toggleHaul,
     starAlbum, addFromLink, unstarWish, retryImport, readChart,
     saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings,
-  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, toggleHaul, starAlbum, addFromLink, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
+  }), [status, error, data, load, focusId, highlightId, highlight, saveGarment, trashGarment, restoreTrash, deleteTrash, saveHistory, dismissWish, restoreWish, deleteHistory, deleteWish, cutoutImage, fetchHaulPrice, saveDoppelCount, toggleHaul, starAlbum, addFromLink, unstarWish, retryImport, readChart, saveSeller, addSellers, deleteSeller, checkDrops, markDropsSeen, saveProfile, saveSettings]);
 
   return <ArchiveContext.Provider value={value}>{children}</ArchiveContext.Provider>;
 }

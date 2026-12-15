@@ -116,6 +116,13 @@ function checkPrice(p, errors) {
   optStr(p, 'sku', 80, errors, 'Größe beim Preis');
 }
 
+// Bildanzahl auf doppel.fit, nur vom Server gesetzt.
+function checkDoppel(d, errors) {
+  if (d === undefined || d === null) return;
+  const ok = isObj(d) && Number.isInteger(d.count) && d.count >= 0 && d.count <= 1_000_000 && ISO.test(String(d.at ?? ''));
+  if (!ok) errors.push('doppel ist ungültig.');
+}
+
 function checkHaul(h, errors) {
   if (h === undefined || h === null) return;
   if (!isObj(h)) {
@@ -241,6 +248,7 @@ export function validateHistoryEntry(h) {
   checkWeight(h.weightG, errors);
   checkPrice(h.price, errors);
   checkHaul(h.haul, errors);
+  checkDoppel(h.doppel, errors);
   return { ok: errors.length === 0, errors };
 }
 

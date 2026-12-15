@@ -60,7 +60,7 @@ export default function ExtensionSection() {
           </li>
         ))}
       </ol>
-      <p className="mt-3 text-[13px] text-ink-3">Die Erweiterung schickt nur auf Klick etwas an Maßarchiv auf diesem Rechner, sonst nirgendwohin.</p>
+      <p className="mt-3 text-[13px] text-ink-3">Die Erweiterung schickt nur auf Klick etwas an Maßarchiv auf diesem Rechner, sonst nirgendwohin. Ist doppel.fit in Maßarchiv eingebettet, meldet sie dort zusätzlich die Anzahl der QC-Bilder.</p>
     </div>
   );
 }

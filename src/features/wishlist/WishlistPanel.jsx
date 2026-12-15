@@ -25,9 +25,10 @@ import { predictFit } from '../../../shared/fit/predict.js';
 import { compactCheck } from '../../../shared/migrate.js';
 import { wishStatus, isImporting, DISMISS_REASONS } from '../../../shared/wishlist.js';
 import { parseYupooUrl } from '../../../shared/yupoo.js';
-import { shortDate, uid, garmentTitle } from '../../lib/format.js';
+import { shortDate, uid, garmentTitle, formatCount } from '../../lib/format.js';
 import { priceText, linkLabel } from './wish.js';
 import { useFxRate } from '../../lib/fx.js';
+import { doppelUrl } from '../../../shared/doppel.js';
 
 function Gallery({ entry, renderAction, renderCorner }) {
   const images = entry.images ?? [];
@@ -56,7 +57,7 @@ function Gallery({ entry, renderAction, renderCorner }) {
   );
 }
 
-export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, onNavigate }) {
+export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, onNavigate, onOpenDoppel }) {
   const { wardrobe, profile, settings, saveHistory, deleteHistory, saveGarment, dismissWish, restoreWish, retryImport, readChart, toggleHaul } = useArchive();
   const aiReady = Boolean(settings?.llm?.provider);
   const toast = useToast();
@@ -70,6 +71,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newLink, setNewLink] = useState('');
   const { rate } = useFxRate();
+  const hasDoppel = Boolean(doppelUrl(local.links));
   const live = useMemo(() => predictFit({ wardrobe, product: local, prefs, profile }), [wardrobe, local, prefs, profile]);
   const size = picked ?? live.recommended ?? '';
   const status = wishStatus(local);
@@ -154,6 +156,12 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
       <div className="mb-4 mt-4 min-w-0">
         <div className="t-h3 truncate">{local.name || local.brand || 'Ohne Namen'}</div>
         <div className="t-mono truncate text-[12px] text-ink-2">{[local.brand, local.category, priceText(local, rate)].filter(Boolean).join(' · ')}</div>
+        {hasDoppel && onOpenDoppel && (
+          <button type="button" className="mt-2 inline-flex max-w-full items-center gap-2 text-left text-[13px] text-accent underline-offset-4 hover:underline" onClick={(e) => onOpenDoppel(entry, e.currentTarget.getBoundingClientRect())}>
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-tint text-[13px] leading-none no-underline" aria-hidden>d</span>
+            <span className="truncate">{entry.doppel ? `${formatCount(entry.doppel.count)} QC-Bilder auf doppel.fit · Stand ${shortDate(entry.doppel.at)}` : 'Auf doppel.fit ansehen'}</span>
+          </button>
+        )}
       </div>
 
       <ImportStatus entry={local} onRetry={retryImport} aiReady={aiReady} onSettings={onNavigate ? () => onNavigate('einstellungen') : undefined} />
@@ -183,6 +191,11 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
         <Accordion title="Notizen & Links" hint={`${(local.links ?? []).length} Links`} icon={NotebookPen} open={open === 'notes'} onToggle={() => toggle('notes')}>
           <textarea className="input" value={local.productNote ?? ''} onChange={(e) => update({ productNote: e.target.value })} placeholder="Notizen zum Produkt" aria-label="Notizen zum Produkt" />
           <ul className="mt-3 flex flex-wrap gap-2">
+            {hasDoppel && onOpenDoppel && (
+              <li className="flex items-center rounded-pill border border-line bg-surface px-3 py-1 text-[14px]">
+                <button type="button" className="text-accent underline-offset-4 hover:underline" onClick={(e) => onOpenDoppel(entry, e.currentTarget.getBoundingClientRect())}>doppel.fit</button>
+              </li>
+            )}
             {(local.links ?? []).map((link) => {
               const album = onOpenAlbum && parseYupooUrl(link);
               return (

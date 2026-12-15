@@ -287,6 +287,14 @@
       opacity: 1;
     }
   }
+  /* „d 994“: das doppel.fit-Symbol mit bekannter Bildanzahl als Pille. */
+  .card-action[data-wide] {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: 5px;
+    padding: 0 11px;
+  }
   @media (hover: hover) and (pointer: fine) {
     .card-actions {
       opacity: 0;

@@ -32,6 +32,10 @@ export function formatEuro(n) {
   return Number.isFinite(n) ? EURO.format(n) : '';
 }
 
+// Ganze Zahlen mit Tausenderpunkt: 1.024
+const COUNT = new Intl.NumberFormat('de-DE');
+export const formatCount = (n) => (Number.isFinite(n) ? COUNT.format(n) : '');
+
 export function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
 }

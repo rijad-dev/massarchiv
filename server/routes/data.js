@@ -7,6 +7,7 @@ import { migrateAll, SCHEMA_VERSION } from '../../shared/migrate.js';
 import { deriveOverallFit } from '../../shared/fit/feedback.js';
 import { validateBrowserPath } from '../../browser-launcher.js';
 import { isImporting } from '../../shared/wishlist.js';
+import { MAX_QC_COUNT } from '../../shared/doppel.js';
 import { wrap } from './respond.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -63,7 +64,22 @@ export function dataRouter({ store, backup }) {
     // Während des Auslesens schreibt nur der Server, sonst gingen Fotos verloren.
     const stored = await store.getHistoryEntry(req.body.id);
     if (stored && isImporting(stored)) return res.status(409).json({ error: 'Wird gerade ausgelesen. Gleich noch einmal versuchen.' });
-    return res.json(await store.saveHistoryEntry({ ...req.body, schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() }));
+    // Die Bildanzahl von doppel.fit führt nur der Server (Route darunter).
+    const body = { ...req.body };
+    delete body.doppel;
+    if (stored?.doppel) body.doppel = stored.doppel;
+    return res.json(await store.saveHistoryEntry({ ...body, schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() }));
+  }));
+
+  // Anzahl der QC-Bilder auf doppel.fit, im eingebetteten Tab von der
+  // Erweiterung abgelesen.
+  r.post('/history/:id/doppel', wrap(async (req, res) => {
+    if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige id.' });
+    const count = req.body?.count;
+    if (!Number.isInteger(count) || count < 0 || count > MAX_QC_COUNT) return res.status(400).json({ error: 'Ungültige Anzahl.' });
+    const stored = await store.getHistoryEntry(req.params.id);
+    if (!stored) return res.status(404).json({ error: 'Diesen Eintrag gibt es nicht.' });
+    return res.json(await store.saveHistoryEntry({ ...stored, doppel: { count, at: new Date().toISOString() } }));
   }));
 
   r.delete('/history/:id', wrap(async (req, res) => res.json(await store.deleteHistoryEntry(req.params.id))));

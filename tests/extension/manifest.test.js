@@ -27,6 +27,12 @@ describe('Manifest der Erweiterung', () => {
     for (const f of files) expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
   });
 
+  it('liest doppel.fit nur mit einem eigenen Skript, das es mitbringt', () => {
+    expect(manifest.content_scripts).toEqual([{ matches: ['https://doppel.fit/*'], js: ['doppel-count.js'], all_frames: true, run_at: 'document_idle' }]);
+    for (const f of manifest.content_scripts.flatMap((c) => c.js)) expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
+    expect(manifest.host_permissions).toContain('https://doppel.fit/*');
+  });
+
   it('enthält keinen privaten Schlüssel', () => {
     for (const f of fs.readdirSync(dir, { recursive: true })) {
       if (!/\.(js|json|html|css)$/.test(f)) continue;

@@ -8,6 +8,8 @@
 import * as cheerio from 'cheerio';
 import { absoluteUrl, decodeYupooRedirect, photoOf } from '../yupoo/parse.js';
 import { canvasPath, photoVariant, albumIdOf, isYupooPhotoUrl } from '../../shared/yupoo.js';
+import { bestShopLink } from '../../shared/shops.js';
+import { extractShopLinks } from '../../shared/links.js';
 import { isYupooAssetUrl } from '../yupoo/client.js';
 import { BRIDGE_SCRIPT, BRIDGE_HASH } from './bridge.js';
 
@@ -139,6 +141,16 @@ function rewriteImages($, pageUrl, key) {
   return photos;
 }
 
+// Shop-Link des Albums für den doppel.fit-Tab, aus Links und Text der
+// Beschreibung. Externe Links sind hier schon entpackt (rewriteLinks).
+function albumShop($) {
+  const desc = $('.showalbumheader__gallerysubtitle').first();
+  if (!desc.length) return null;
+  const hrefs = desc.find('a[href]').map((_, a) => $(a).attr('href')).get();
+  const shop = bestShopLink([...hrefs, ...extractShopLinks(desc.text())]);
+  return shop ? { shop: shop.shop, id: shop.id, url: shop.url } : null;
+}
+
 export function rewritePage(html, { pageUrl, key }) {
   const $ = cheerio.load(html);
   const page = new URL(pageUrl);
@@ -173,6 +185,7 @@ export function rewritePage(html, { pageUrl, key }) {
     albumId,
     kind: albumId ? 'album' : 'seite',
     photos,
+    shop: albumId ? albumShop($) : null,
   };
 
   if (!$('head').length) $('html').prepend('<head></head>');

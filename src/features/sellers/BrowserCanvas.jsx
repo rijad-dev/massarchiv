@@ -5,10 +5,18 @@
 //
 // Zurück und Vor führt die Leinwand selbst (eigener Verlauf, location.replace),
 // damit nie Maßarchivs eigener Verlauf springt.
+//
+// Der Tab doppel.fit zeigt dasselbe Produkt auf doppel.fit (Link aus dem
+// Shop-Link des Albums). Die Yupoo-Seite bleibt dabei geladen; eine von der
+// Erweiterung abgelesene Bildanzahl landet am Teil, wenn das Album auf der
+// Wunschliste steht.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWebOrigin, canvasUrl, photoUrl } from '../../lib/web.js';
+import { useArchive } from '../../app/archive.jsx';
 import { parseYupooUrl, photoVariant } from '../../../shared/yupoo.js';
+import { doppelUrlOf } from '../../../shared/doppel.js';
+import DoppelFrame from '../doppel/DoppelFrame.jsx';
 import Lightbox from '../../ui/Lightbox.jsx';
 import SheetWindow from '../../ui/SheetWindow.jsx';
 import BrowserBar from './BrowserBar.jsx';
@@ -30,6 +38,15 @@ export default function BrowserCanvas({ target, onClose, onPage, renderStar }) {
   useEffect(() => { viewerRef.current = viewer; }, [viewer]);
   const initialSrc = useMemo(() => canvasUrl(origin, target.url, key), [origin, key, target.url]);
   const fallbackName = parseYupooUrl(target.url)?.seller ?? '';
+  const { history, saveDoppelCount } = useArchive();
+  const [tab, setTab] = useState('yupoo');
+  const tabRef = useRef('yupoo');
+  const [doppel, setDoppel] = useState(null);
+  const [liveCount, setLiveCount] = useState(null);
+  const doppelFrame = useRef(null);
+  const shopUrl = meta?.kind === 'album' ? doppelUrlOf(meta.shop) : null;
+  const albumEntry = meta?.albumId ? history.find((h) => h.source?.seller === meta.seller && h.source?.albumId === meta.albumId) : null;
+  const doppelCount = (doppel?.src === shopUrl ? liveCount : null) ?? albumEntry?.doppel?.count ?? null;
 
   const navigate = useCallback((url, index = null) => {
     const win = frameRef.current?.contentWindow;
@@ -45,14 +62,20 @@ export default function BrowserCanvas({ target, onClose, onPage, renderStar }) {
   }, [origin, key]);
 
   const back = useCallback(() => {
+    if (tabRef.current !== 'yupoo') return;
     const n = navRef.current;
     if (n.index > 0) navigate(n.stack[n.index - 1], n.index - 1);
   }, [navigate]);
   const forward = useCallback(() => {
+    if (tabRef.current !== 'yupoo') return;
     const n = navRef.current;
     if (n.index < n.stack.length - 1) navigate(n.stack[n.index + 1], n.index + 1);
   }, [navigate]);
   const reload = () => {
+    if (tab === 'doppel') {
+      doppelFrame.current?.reload();
+      return;
+    }
     const n = navRef.current;
     navigate(n.stack[n.index] ?? target.url, Math.max(n.index, 0));
   };
@@ -60,6 +83,24 @@ export default function BrowserCanvas({ target, onClose, onPage, renderStar }) {
     const seller = meta?.seller ?? fallbackName;
     if (seller) navigate(`https://${seller}.x.yupoo.com/search/album?uid=1&q=${encodeURIComponent(q)}`);
   };
+
+  const selectTab = (next) => {
+    if (next === 'doppel') {
+      if (!shopUrl) return;
+      if (doppel?.src !== shopUrl) {
+        setDoppel({ src: shopUrl, ref: `album:${meta.seller}:${meta.albumId}`, seller: meta.seller, albumId: meta.albumId });
+        setLiveCount(null);
+      }
+    }
+    tabRef.current = next;
+    setTab(next);
+  };
+
+  const onDoppelCount = useCallback((n) => {
+    setLiveCount(n);
+    const entry = doppel ? history.find((h) => h.source?.seller === doppel.seller && h.source?.albumId === doppel.albumId) : null;
+    if (entry) saveDoppelCount(entry, n);
+  }, [doppel, history, saveDoppelCount]);
 
   useEffect(() => {
     const onMessage = (e) => {
@@ -119,16 +160,20 @@ export default function BrowserCanvas({ target, onClose, onPage, renderStar }) {
         <BrowserBar
           meta={meta}
           fallbackName={fallbackName}
-          loading={loading}
-          canBack={nav.index > 0}
-          canForward={nav.index < nav.stack.length - 1}
+          loading={tab === 'yupoo' && loading}
+          canBack={tab === 'yupoo' && nav.index > 0}
+          canForward={tab === 'yupoo' && nav.index < nav.stack.length - 1}
           onClose={onClose}
           onBack={back}
           onForward={forward}
           onReload={reload}
           onSearch={search}
-          externalUrl={meta?.url ?? target.url}
+          externalUrl={tab === 'doppel' ? doppel?.src : meta?.url ?? target.url}
           star={renderStar ? renderStar(meta) : null}
+          tab={tab}
+          onTab={selectTab}
+          doppelEnabled={Boolean(shopUrl)}
+          doppelCount={doppelCount}
         />
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-[14px] bg-surface shadow-[0_1px_0_rgba(255,255,255,0.8),0_0_0_1px_rgba(11,11,11,0.06)]">
           {error && <p className="p-6 text-[15px] text-tight">Die Seller-Ansicht ist nicht erreichbar. Läuft Maßarchiv vollständig? ({error.message})</p>}
@@ -139,10 +184,11 @@ export default function BrowserCanvas({ target, onClose, onPage, renderStar }) {
               title="Seller-Seite"
               sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
               referrerPolicy="no-referrer"
-              className="absolute inset-0 h-full w-full border-0 bg-white"
+              className={`absolute inset-0 h-full w-full border-0 bg-white ${tab === 'yupoo' ? '' : 'invisible'}`}
               onLoad={() => setLoading(false)}
             />
           )}
+          {doppel && <DoppelFrame ref={doppelFrame} url={doppel.src} refKey={doppel.ref} onCount={onDoppelCount} hidden={tab !== 'doppel'} />}
         </div>
       </SheetWindow>
       {viewer && <Lightbox images={viewerImages} startIndex={viewer.index} origin={{ rect: viewer.rect }} onClose={() => setViewer(null)} />}

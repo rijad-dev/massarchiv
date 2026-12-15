@@ -66,6 +66,12 @@ describe('Album-Seite für die Leinwand', () => {
     expect(out.meta).toMatchObject({ albumId: '812345670', kind: 'album', seller: 'nordlicht' });
   });
 
+  it('meldet den Shop-Link des Albums für den doppel.fit-Tab, Weidian zuerst', () => {
+    const out = rewritePage(fixture('album.html'), { pageUrl: 'https://nordlicht.x.yupoo.com/albums/812345670?uid=1' });
+    expect(out.meta.shop).toEqual({ shop: 'weidian', id: '1234567890', url: 'https://weidian.com/item.html?itemID=1234567890' });
+    expect(rewritePage(fixture('seller-albums.html'), { pageUrl: 'https://nordlicht.x.yupoo.com/albums' }).meta.shop).toBeNull();
+  });
+
   it('schützt den eingebetteten JSON-Block vor ausbrechendem Text', () => {
     const html = '<html><head><title>&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title></head><body></body></html>';
     const out = rewritePage(html, { pageUrl: 'https://nordlicht.x.yupoo.com/albums' });

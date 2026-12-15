@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const source = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'doppel-count.js'), 'utf8');
+
+// Kleine Seite: Blatt-Elemente mit Text, ein Beobachter, den der Test selbst
+// auslöst, und Zeitgeber, die sofort laufen.
+function page({ name, path: start = '/item/tok1', texts = [] }) {
+  const posted = [];
+  const observers = [];
+  const leaves = () => texts.map((t) => ({ childElementCount: 0, textContent: t }));
+  const context = {
+    window: { name, parent: { postMessage: (data, target) => posted.push({ data, target }) } },
+    location: { pathname: start },
+    document: { body: { querySelectorAll: () => leaves() }, documentElement: {} },
+    MutationObserver: class { constructor(cb) { this.cb = cb; observers.push(this); } observe() {} },
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout: () => {},
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  return {
+    context,
+    posted,
+    mutate(next = {}) {
+      if (next.path) context.location.pathname = next.path;
+      if (next.texts) texts = next.texts;
+      observers.forEach((o) => o.cb([]));
+    },
+  };
+}
+
+describe('Bildanzahl auf doppel.fit ablesen', () => {
+  const { readQcCount } = page({ name: '' }).context.massarchivDoppel;
+
+  it('liest deutsche und englische Angaben mit Tausendertrennern', () => {
+    expect(readQcCount('994 QC-Bilder')).toBe(994);
+    expect(readQcCount('1.024 QC-Bilder')).toBe(1024);
+    expect(readQcCount('1,024 QC photos')).toBe(1024);
+    expect(readQcCount('  7 qc images ')).toBe(7);
+  });
+
+  it('nimmt nur Angaben, die mit der Zahl beginnen, und keine Ausreißer', () => {
+    expect(readQcCount('QC-Bilder')).toBeNull();
+    expect(readQcCount('Alle (994)')).toBeNull();
+    expect(readQcCount('Overview 716')).toBeNull();
+    expect(readQcCount('2.000.000 QC-Bilder')).toBeNull();
+  });
+
+  it('tut beim normalen Surfen auf doppel.fit nichts', () => {
+    const p = page({ name: '', texts: ['994 QC-Bilder'] });
+    expect(p.posted).toEqual([]);
+    const other = page({ name: 'fremdes-fenster', texts: ['994 QC-Bilder'] });
+    expect(other.posted).toEqual([]);
+  });
+
+  it('meldet im Maßarchiv-Frame die Zahl der ersten Produktseite, einmal', () => {
+    const p = page({ name: 'massarchiv-doppel:wish:abc', texts: ['Strickjacke aus Wolle', '994 QC-Bilder'] });
+    expect(p.posted).toEqual([{ data: { source: 'massarchiv-doppel', ref: 'wish:abc', count: 994 }, target: '*' }]);
+    p.mutate();
+    expect(p.posted).toHaveLength(1);
+  });
+
+  it('wartet, bis die Zahl erscheint, und schweigt nach einem Klick zu einem anderen Produkt', () => {
+    const p = page({ name: 'massarchiv-doppel:album:nordlicht:12', path: '/item/taobao/700012345678', texts: ['Einen Moment'] });
+    expect(p.posted).toEqual([]);
+    p.mutate({ path: '/item/tok1', texts: ['994 QC-Bilder'] });
+    expect(p.posted.map((x) => x.data.count)).toEqual([994]);
+    p.mutate({ path: '/item/tok2', texts: ['12 QC-Bilder'] });
+    expect(p.posted.map((x) => x.data.count)).toEqual([994]);
+  });
+});

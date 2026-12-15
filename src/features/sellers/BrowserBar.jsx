@@ -1,9 +1,11 @@
 // Leiste der Leinwand: Schließen, Zurück, Vor, Neu laden, wo man gerade ist,
-// Suche im Seller, im normalen Browser öffnen und der Stern.
+// die Tabs Yupoo und doppel.fit, Suche im Seller, im normalen Browser öffnen
+// und der Stern.
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { motion } from 'motion/react';
 import { X, ArrowLeft, ArrowRight, RotateCw, ArrowUpRight, Search, Star } from 'lucide-react';
+import { formatCount } from '../../lib/format.js';
 
 // „Titel | Album | seller | Supplier Product Catalog“ → „Titel“
 export function shortTitle(title) {
@@ -18,7 +20,42 @@ function IconButton({ label, onClick, disabled, children }) {
   );
 }
 
-export default function BrowserBar({ meta, fallbackName, loading, canBack, canForward, onClose, onBack, onForward, onReload, onSearch, externalUrl, star }) {
+// Yupoo oder dasselbe Produkt auf doppel.fit. Ohne Shop-Link im Album bleibt
+// doppel.fit aus (aria-disabled, damit der Hinweis als Tooltip erscheint).
+function SourceTabs({ tab, onTab, doppelEnabled, doppelCount }) {
+  const id = useId();
+  const items = [
+    { key: 'yupoo', label: 'Yupoo' },
+    { key: 'doppel', label: 'doppel.fit', off: !doppelEnabled, hint: 'Kein Taobao-, Weidian- oder 1688-Link im Album' },
+  ];
+  return (
+    <div role="tablist" aria-label="Quelle" className="flex shrink-0 items-center gap-0.5 rounded-[10px] bg-[rgba(255,255,255,0.75)] p-0.5 shadow-[0_0_0_1px_rgba(11,11,11,0.06)]">
+      {items.map((it) => {
+        const active = tab === it.key;
+        return (
+          <button
+            key={it.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-disabled={it.off || undefined}
+            title={it.off ? it.hint : undefined}
+            onClick={() => { if (!it.off) onTab(it.key); }}
+            className={`relative h-8 rounded-[8px] px-3 text-[14px] transition-colors ${active ? 'text-white' : it.off ? 'cursor-not-allowed text-ink-3' : 'text-ink hover:bg-[rgba(11,11,11,0.05)]'}`}
+          >
+            {active && <motion.span layoutId={`source-tab-${id}`} className="absolute inset-0 rounded-[8px] bg-ink" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
+            <span className="relative">
+              {it.label}
+              {it.key === 'doppel' && Number.isInteger(doppelCount) && <sup className="t-mono ml-0.5 text-[10px] opacity-70">{formatCount(doppelCount)}</sup>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function BrowserBar({ meta, fallbackName, loading, canBack, canForward, onClose, onBack, onForward, onReload, onSearch, externalUrl, star, tab = 'yupoo', onTab = null, doppelEnabled = false, doppelCount = null }) {
   const [query, setQuery] = useState('');
   const name = meta?.sellerName || meta?.seller || fallbackName;
   const place = meta?.kind === 'album' ? `Album · ${shortTitle(meta.title)}` : meta?.kind === 'fehler' ? 'Nicht geladen' : shortTitle(meta?.title) || 'Lädt…';
@@ -37,16 +74,24 @@ export default function BrowserBar({ meta, fallbackName, loading, canBack, canFo
         <IconButton label="Vor" onClick={onForward} disabled={!canForward}><ArrowRight size={17} strokeWidth={1.5} /></IconButton>
         <IconButton label="Neu laden" onClick={onReload}><RotateCw size={16} strokeWidth={1.5} /></IconButton>
       </div>
-      <div className="min-w-0 px-2">
-        <div className="truncate text-[15px] leading-tight">{name}</div>
-        <div className="t-mono truncate text-[11px] text-ink-2">{place}</div>
+      <div className="flex min-w-0 items-center gap-3 px-2">
+        <div className="min-w-0">
+          <div className="truncate text-[15px] leading-tight">{name}</div>
+          <div className="t-mono truncate text-[11px] text-ink-2">{place}</div>
+        </div>
+        {onTab && <SourceTabs tab={tab} onTab={onTab} doppelEnabled={doppelEnabled} doppelCount={doppelCount} />}
       </div>
-      <form onSubmit={submit} className="relative hidden md:block" role="search">
+      <form onSubmit={submit} className={`relative hidden ${tab === 'doppel' ? 'md:invisible md:block' : 'md:block'}`} role="search" aria-hidden={tab === 'doppel' || undefined}>
         <Search size={15} strokeWidth={1.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In diesem Seller suchen…" aria-label="In diesem Seller suchen" autoComplete="off" className="input h-9 bg-[rgba(255,255,255,0.75)] pl-9" />
       </form>
       <div className="flex items-center gap-1">
-        {externalUrl && (
+        {externalUrl && tab === 'doppel' && (
+          <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm bg-[rgba(255,255,255,0.75)]" title="Klappt die Prüfung von doppel.fit hier nicht, geht es im normalen Browser">
+            Im Browser öffnen <ArrowUpRight size={15} strokeWidth={1.5} aria-hidden />
+          </a>
+        )}
+        {externalUrl && tab !== 'doppel' && (
           <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="grid h-9 w-9 place-items-center rounded-[9px] hover:bg-[rgba(255,255,255,0.7)]" aria-label="Im normalen Browser öffnen" title="Im normalen Browser öffnen">
             <ArrowUpRight size={18} strokeWidth={1.5} />
           </a>
