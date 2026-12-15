@@ -1,4 +1,4 @@
-// Kleines Menü für die Nebenseiten (Steckbrief, Papierkorb, Einstellungen).
+// Kleines Menü für die Nebenseiten (Rechner, Steckbrief, Papierkorb, Einstellungen).
 // Die Hauptbereiche stehen in der Leiste und hier nicht noch einmal. Ist eine
 // Nebenseite offen, zeigt der Knopf ihren Namen in Schwarz.
 // Tastatur: Pfeile, Pos1/Ende, Enter, Escape; Klick daneben schließt.

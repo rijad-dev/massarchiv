@@ -244,6 +244,24 @@ export function validateHistoryEntry(h) {
   return { ok: errors.length === 0, errors };
 }
 
+const CALC_KINDS = ['rechnung', 'cny-eur', 'eur-cny'];
+
+// Eintrag im Verlauf des Rechners: Rechnung oder Umrechnung mit Ergebnis,
+// bei Umrechnungen dazu der Kurs (¥ je €) zum Zeitpunkt.
+export function validateCalcEntry(e) {
+  const errors = [];
+  if (!isObj(e)) return { ok: false, errors: ['Eintrag fehlt.'] };
+  if (!ID.test(String(e.id ?? ''))) errors.push('Der Eintrag braucht eine gültige id.');
+  if (!CALC_KINDS.includes(e.kind)) errors.push('Unbekannte Art.');
+  if (!isStr(e.expr, 200) || !e.expr.trim()) errors.push('Die Rechnung fehlt oder ist länger als 200 Zeichen.');
+  if (!isStr(e.result, 80) || !e.result.trim()) errors.push('Das Ergebnis fehlt oder ist länger als 80 Zeichen.');
+  if (typeof e.value !== 'number' || !Number.isFinite(e.value)) errors.push('Der Ergebniswert ist keine Zahl.');
+  if (e.rate != null && !(typeof e.rate === 'number' && e.rate > 1 && e.rate < 20)) errors.push('Der Kurs ist ungültig.');
+  if (!ISO.test(String(e.at ?? ''))) errors.push('Der Zeitpunkt fehlt.');
+  if (e.favorite !== undefined && typeof e.favorite !== 'boolean') errors.push('favorite muss ja oder nein sein.');
+  return { ok: errors.length === 0, errors };
+}
+
 const SELLER_KINDS = ['yupoo', 'link'];
 
 export function validateSeller(s) {

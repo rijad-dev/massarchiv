@@ -20,6 +20,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   CREATE TABLE IF NOT EXISTS sellers (id TEXT PRIMARY KEY, data TEXT);
   CREATE TABLE IF NOT EXISTS drops (id TEXT PRIMARY KEY, sellerId TEXT, albumId TEXT, seenAt TEXT, data TEXT);
+  CREATE TABLE IF NOT EXISTS calc (id TEXT PRIMARY KEY, at TEXT, favorite INTEGER NOT NULL DEFAULT 0, data TEXT);
 `;
 
 function parseRows(rows, label, extra) {
@@ -204,6 +205,23 @@ export async function openStore(dbPath) {
     },
     async pruneChatCount(limit = 30) {
       const r = await db.run('DELETE FROM chats WHERE id NOT IN (SELECT id FROM chats ORDER BY updatedAt DESC LIMIT ?)', limit);
+      return { deleted: r.changes || 0 };
+    },
+
+    // Verlauf des Rechners. Favoriten stehen zusätzlich in einer eigenen
+    // Spalte, damit Kürzen und Leeren sie per SQL auslassen.
+    async getCalc() { return parseRows(await db.all('SELECT data FROM calc ORDER BY at DESC'), 'Rechner'); },
+    async saveCalc(entry) {
+      await db.run('INSERT OR REPLACE INTO calc (id, at, favorite, data) VALUES (?, ?, ?, ?)', entry.id, entry.at, entry.favorite ? 1 : 0, JSON.stringify(entry));
+      return entry;
+    },
+    async deleteCalc(id) { await db.run('DELETE FROM calc WHERE id = ?', id); return { id }; },
+    async pruneCalc(limit = 200) {
+      const r = await db.run('DELETE FROM calc WHERE favorite = 0 AND id NOT IN (SELECT id FROM calc WHERE favorite = 0 ORDER BY at DESC LIMIT ?)', limit);
+      return { deleted: r.changes || 0 };
+    },
+    async clearCalc() {
+      const r = await db.run('DELETE FROM calc WHERE favorite = 0');
       return { deleted: r.changes || 0 };
     },
 

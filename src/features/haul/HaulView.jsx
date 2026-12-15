@@ -16,10 +16,10 @@ import { DEFAULT_AGENT } from '../../../shared/agents.js';
 import { haulTotals, cnyToEur, formatWeight, inHaul, DEFAULT_PACKAGING_G } from '../../../shared/haul.js';
 import { bestShopLink } from '../../../shared/shops.js';
 import { wishStatus } from '../../../shared/wishlist.js';
-import { shortDate, formatYuan, formatEuro } from '../../lib/format.js';
-import { useFxRate, refreshFx } from '../../lib/fx.js';
+import { formatYuan, formatEuro } from '../../lib/format.js';
+import { useFxRate } from '../../lib/fx.js';
+import RateLine from './RateLine.jsx';
 
-const rateText = (r) => String(r).replace('.', ',');
 
 function Line({ label, value, sub, strong = false }) {
   return (
@@ -39,8 +39,7 @@ export default function HaulView({ onNavigate }) {
   const items = useMemo(() => history.filter((h) => inHaul(h) && wishStatus(h) === 'wunsch'), [history]);
   const packagingG = settings?.haul?.packagingG ?? DEFAULT_PACKAGING_G;
   const totals = useMemo(() => haulTotals(items, { packagingG }), [items, packagingG]);
-  const { rate, error: rateError } = useFxRate();
-  const [rateDraft, setRateDraft] = useState(null);
+  const { rate } = useFxRate();
   const [packDraft, setPackDraft] = useState(null);
   const [busy, setBusy] = useState({});
   const [all, setAll] = useState(null);
@@ -92,20 +91,6 @@ export default function HaulView({ onNavigate }) {
     setPackDraft(null);
     if (!Number.isInteger(n) || n < 0 || n > 5000 || n === packagingG) return;
     saveSettings({ haul: { ...settings?.haul, packagingG: n } }).catch(() => {});
-  };
-
-  const commitRate = async () => {
-    const n = Number(String(rateDraft ?? '').trim().replace(',', '.'));
-    setRateDraft(null);
-    if (!(n > 1 && n < 20)) return;
-    const next = { cnyPerEur: Math.round(n * 10000) / 10000, date: new Date().toISOString().slice(0, 10), source: 'hand' };
-    await saveSettings({ haul: { ...settings?.haul, rate: next } }).catch(() => {});
-    refreshFx();
-  };
-
-  const useEzb = async () => {
-    await saveSettings({ haul: { ...settings?.haul, rate: null } }).catch(() => {});
-    refreshFx();
   };
 
   const openImages = (entry, el) => {
@@ -163,21 +148,7 @@ export default function HaulView({ onNavigate }) {
             <Line label="Warenwert" value={formatYuan(totals.cny)} sub={totals.unpriced ? `${totals.unpriced} ohne Preis` : null} strong />
             <Line label="In Euro" value={eur !== null ? `≈ ${formatEuro(eur)}` : '–'} strong />
             <div className="mt-2 text-[12px] text-ink-3">
-              {rateDraft !== null ? (
-                <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); commitRate(); }}>
-                  <label htmlFor="haul-rate">1 € =</label>
-                  <input id="haul-rate" className="input t-mono h-8 w-24" inputMode="decimal" value={rateDraft} onChange={(e) => setRateDraft(e.target.value)} autoFocus />
-                  <span>¥</span>
-                  <button type="submit" className="btn btn-sm">Übernehmen</button>
-                </form>
-              ) : (
-                <p>
-                  {rate ? `${rate.source === 'hand' ? 'Kurs von Hand' : `EZB-Kurs vom ${shortDate(`${rate.date}T12:00:00Z`)}`}: 1 € = ${rateText(rate.cnyPerEur)} ¥${rate.stale ? ' (zuletzt bekannt)' : ''}` : rateError || 'Kurs wird geladen …'}
-                  {' '}
-                  <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setRateDraft(rate ? rateText(rate.cnyPerEur) : '')}>ändern</button>
-                  {rate?.source === 'hand' && <> · <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={useEzb}>EZB-Kurs nutzen</button></>}
-                </p>
-              )}
+              <RateLine />
               <p className="mt-1">Ohne Versand und Gebühren des Agenten.</p>
             </div>
             <button type="button" className="btn btn-accent mt-4 w-full justify-center" onClick={(e) => setShipping({ rect: e.currentTarget.getBoundingClientRect() })}>

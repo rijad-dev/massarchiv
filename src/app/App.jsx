@@ -18,9 +18,10 @@ import AddModal from '../features/add/AddModal.jsx';
 import ProfileView from '../features/pages/ProfileView.jsx';
 import TrashView from '../features/pages/TrashView.jsx';
 import SettingsView from '../features/pages/SettingsView.jsx';
+import CalcView from '../features/calc/CalcView.jsx';
 import ChatPanel from '../features/pages/ChatPanel.jsx';
 
-const ROUTES = ['garderobe', 'wunschliste', 'seller', 'haul', 'steckbrief', 'papierkorb', 'einstellungen'];
+const ROUTES = ['garderobe', 'wunschliste', 'seller', 'haul', 'rechner', 'steckbrief', 'papierkorb', 'einstellungen'];
 // Alte Lesezeichen auf den Verlauf führen zur Wunschliste.
 const ALIASES = { verlauf: 'wunschliste' };
 const readRoute = () => {
@@ -168,6 +169,7 @@ export default function App() {
   const counts = { wardrobe: wardrobe.length, wishlist: wishCount, sellers: sellers.length, haul: haulCount, newDrops: drops.filter((d) => !d.seenAt).length };
   // Nebenseiten im kleinen Menü; die Hauptbereiche stehen in der Leiste.
   const menuItems = [
+    { route: 'rechner', label: 'Rechner' },
     { route: 'steckbrief', label: 'Steckbrief' },
     { route: 'papierkorb', label: 'Papierkorb', count: trash.length },
     { route: 'einstellungen', label: 'Einstellungen' },
@@ -183,6 +185,7 @@ export default function App() {
           {route === 'wunschliste' && <WishlistView onAdd={() => openAdd([])} onAdded={onAdded} onNavigate={navigate} onOpenAlbum={openCanvas} />}
           {route === 'seller' && <SellerView onOpen={openSeller} onOpenAlbum={openCanvas} />}
           {route === 'haul' && <HaulView onNavigate={navigate} />}
+          {route === 'rechner' && <CalcView />}
           {route === 'steckbrief' && <ProfileView />}
           {route === 'papierkorb' && <TrashView />}
           {route === 'einstellungen' && <SettingsView />}

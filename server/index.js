@@ -11,6 +11,7 @@ import { migrateIfNeeded } from './migrate.js';
 import { createBackups } from './backup.js';
 import { llmRouter } from './routes/llm.js';
 import { sellersRouter } from './routes/sellers.js';
+import { calcRouter } from './routes/calc.js';
 import { createYupooClient } from './yupoo/client.js';
 import { createDiskCache } from './yupoo/cache.js';
 import { createWebApp } from './web/app.js';
@@ -88,6 +89,7 @@ webInfo.get('/web-origin', (req, res) => res.set('Cache-Control', 'no-store').js
 const app = createApp({ config, store, getPort: () => port, extraRouters: [
   llmRouter({ store }),
   sellersRouter({ store, onFavorite: (seller) => watcher.onFavorite(seller) }),
+  calcRouter({ store }),
   dropsRouter({ store, watcher }),
   wishlistRouter({ importer }),
   cutoutRouter({ store, engine: cutoutEngine, uploadsDir: config.uploadsDir }),
