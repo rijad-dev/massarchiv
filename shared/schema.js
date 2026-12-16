@@ -7,6 +7,7 @@ import { WISH_STATUS, DISMISS_REASONS, IMPORT_STATES } from './wishlist.js';
 import { parseYupooUrl } from './yupoo.js';
 import { MAX_WEIGHT_G } from './haul.js';
 import { AGENT_IDS } from './agents.js';
+import { MAX_FORMATTED_EXPR } from './calc.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -261,7 +262,7 @@ export function validateCalcEntry(e) {
   if (!isObj(e)) return { ok: false, errors: ['Eintrag fehlt.'] };
   if (!ID.test(String(e.id ?? ''))) errors.push('Der Eintrag braucht eine gültige id.');
   if (!CALC_KINDS.includes(e.kind)) errors.push('Unbekannte Art.');
-  if (!isStr(e.expr, 200) || !e.expr.trim()) errors.push('Die Rechnung fehlt oder ist länger als 200 Zeichen.');
+  if (!isStr(e.expr, MAX_FORMATTED_EXPR) || !e.expr.trim()) errors.push(`Die Rechnung fehlt oder ist länger als ${MAX_FORMATTED_EXPR} Zeichen.`);
   if (!isStr(e.result, 80) || !e.result.trim()) errors.push('Das Ergebnis fehlt oder ist länger als 80 Zeichen.');
   if (typeof e.value !== 'number' || !Number.isFinite(e.value)) errors.push('Der Ergebniswert ist keine Zahl.');
   if (e.rate != null && !(typeof e.rate === 'number' && e.rate > 1 && e.rate < 20)) errors.push('Der Kurs ist ungültig.');

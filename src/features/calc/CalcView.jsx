@@ -132,8 +132,8 @@ export default function CalcView() {
     <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[var(--page-top)]">
       <PageHead title="Rechner" text="Rechnen und zwischen Yuan und Euro umrechnen, zum selben Kurs wie im Haul." />
       <div className={`grid items-start gap-6 transition-[grid-template-columns] duration-300 ease-out ${open ? 'lg:grid-cols-[minmax(0,640px)_380px]' : 'lg:grid-cols-[minmax(0,640px)_56px]'}`}>
-        <div className="grid min-w-0 gap-6">
-          <section className="rounded-card bg-surface p-4 sm:p-5" aria-label="Taschenrechner">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+          <section className="min-w-0 rounded-card bg-surface p-4 sm:p-5" aria-label="Taschenrechner">
             <Keypad state={calc} pressed={pressed} onPress={press} />
           </section>
           <div className="grid gap-6 sm:grid-cols-2">

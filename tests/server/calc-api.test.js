@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { startTestApp } from './helpers.js';
 import { calcRouter, CALC_LIMIT } from '../../server/routes/calc.js';
+import { evaluate, formatExpr, formatNumber, MAX_EXPR, MAX_FORMATTED_EXPR } from '../../shared/calc.js';
 
 let t;
 beforeEach(async () => { t = await startTestApp({ extraRouters: ({ store }) => [calcRouter({ store })] }); });
@@ -52,7 +53,7 @@ describe('Verlauf des Rechners über die API', () => {
     for (const bad of [
       entry('x', { kind: 'unbekannt' }),
       entry('x', { expr: '' }),
-      entry('x', { expr: '1'.repeat(201) }),
+      entry('x', { expr: '1'.repeat(MAX_FORMATTED_EXPR + 1) }),
       entry('x', { value: '46' }),
       entry('x', { rate: 99 }),
       entry('x', { at: 'gestern' }),
@@ -63,5 +64,16 @@ describe('Verlauf des Rechners über die API', () => {
       expect(r.json.error).toBe('Ungültiger Eintrag im Verlauf.');
     }
     expect(await list()).toEqual([]);
+  });
+
+  it('speichert auch die längste Rechnung mit riesigem Ergebnis', async () => {
+    const raw = `${'9×'.repeat(MAX_EXPR / 2 - 1)}9`;
+    const r = evaluate(raw);
+    expect(r.ok).toBe(true);
+    const expr = formatExpr(raw);
+    expect(expr.length).toBeGreaterThan(MAX_EXPR);
+    expect(expr.length).toBeLessThanOrEqual(MAX_FORMATTED_EXPR);
+    expect((await post(entry('lang', { expr, result: formatNumber(r.value), value: r.value }))).status).toBe(200);
+    expect((await list())[0]).toMatchObject({ id: 'lang', result: '2,65613988876E95' });
   });
 });

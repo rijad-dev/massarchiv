@@ -25,6 +25,14 @@ const KEYS = [
   { k: ',', aria: 'Komma' },
 ];
 
+// Lange Rechnungen werden kleiner; was dann noch zu lang ist, wird links
+// abgeschnitten, das Ende mit der letzten Eingabe bleibt sichtbar.
+function sizeOf(text) {
+  if (text.length <= 12) return 'text-[clamp(30px,4vw,48px)]';
+  if (text.length <= 20) return 'text-[clamp(26px,3.2vw,38px)]';
+  return 'text-[clamp(22px,2.6vw,30px)]';
+}
+
 const LOOK = {
   digit: 'border border-line bg-surface text-ink hover:border-line-strong',
   fn: 'bg-canvas text-ink-2 hover:bg-tile hover:text-ink',
@@ -45,12 +53,12 @@ function Display({ state }) {
     small = `= ${formatNumber(preview.value)}`;
   }
   return (
-    <div className="rounded-[10px] bg-canvas px-4 pb-3 pt-3.5">
+    <div className="min-w-0 overflow-hidden rounded-[10px] bg-canvas px-4 pb-3 pt-3.5">
       <div className={`t-mono flex h-6 items-center justify-end overflow-hidden whitespace-nowrap text-[15px] ${state.error ? 'text-tight' : 'text-ink-3'}`}>
         {small}
       </div>
       <output
-        className="t-mono mt-1 flex h-[60px] items-center justify-end overflow-hidden whitespace-nowrap text-[clamp(30px,4vw,48px)] leading-none tracking-[-0.03em] text-ink"
+        className={`t-mono mt-1 flex h-[60px] min-w-0 items-center justify-end overflow-hidden whitespace-nowrap ${sizeOf(big)} leading-none tracking-[-0.03em] text-ink`}
         aria-live="polite"
         aria-label={state.done ? `Ergebnis ${big}` : `Rechnung ${big}`}
       >

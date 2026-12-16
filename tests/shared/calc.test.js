@@ -60,6 +60,13 @@ describe('Rechner: Zahlen und Beträge', () => {
     expect(formatNumber(1 / 3)).toBe('0,3333333333');
   });
 
+  it('zeigt Zahlen ab einer Billiarde als Zehnerpotenz', () => {
+    expect(formatNumber(999_999_999_999_999)).toBe('999.999.999.999.999');
+    expect(formatNumber(1e15)).toBe('1E15');
+    expect(formatNumber(-1.5e20)).toBe('-1,5E20');
+    expect(formatNumber(evaluate(`${'999×'.repeat(29)}999`).value)).toBe('9,70430967263E89');
+  });
+
   it('liest eingegebene Beträge', () => {
     expect(parseAmount('229')).toBe(229);
     expect(parseAmount('31,85')).toBe(31.85);

@@ -5,6 +5,9 @@
 // Dazu die Tastenlogik (pressKey) als reine Funktion für die Oberfläche.
 
 export const MAX_EXPR = 200;
+// Die lesbare Form (formatExpr) setzt um jeden Operator zwei Leerzeichen, und
+// höchstens jedes zweite Zeichen ist einer: Sie wird also höchstens doppelt so lang.
+export const MAX_FORMATTED_EXPR = 2 * MAX_EXPR;
 
 const OPS = { '+': '+', '-': '-', '−': '-', '*': '*', '×': '*', '/': '/', '÷': '/' };
 const NUMBER = /^(\d+(?:[.,]\d*)?|[.,]\d+)/;
@@ -124,11 +127,14 @@ export function evaluate(expr) {
 }
 
 const DISPLAY = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 10 });
+const SCIENTIFIC = new Intl.NumberFormat('de-DE', { notation: 'scientific', maximumSignificantDigits: 12 });
 const PLAIN = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 10, useGrouping: false });
 
-// Für die Anzeige: 1.234.567,5
+// Für die Anzeige: 1.234.567,5. Ab einer Billiarde als Zehnerpotenz (1,5E15),
+// sonst sähe man in der schmalen Anzeige nur die Nullen am Ende.
 export function formatNumber(v) {
-  return Number.isFinite(v) ? DISPLAY.format(v) : '';
+  if (!Number.isFinite(v)) return '';
+  return Math.abs(v) >= 1e15 ? SCIENTIFIC.format(v) : DISPLAY.format(v);
 }
 
 // Zum Weiterrechnen ohne Tausenderpunkte: 1234567,5
