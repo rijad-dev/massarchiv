@@ -27,10 +27,15 @@ describe('Manifest der Erweiterung', () => {
     for (const f of files) expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
   });
 
-  it('liest doppel.fit nur mit einem eigenen Skript, das es mitbringt', () => {
-    expect(manifest.content_scripts).toEqual([{ matches: ['https://doppel.fit/*'], js: ['doppel-count.js'], all_frames: true, run_at: 'document_idle' }]);
+  it('liest doppel.fit nur mit einem eigenen Skript, das es mitbringt, schon vor der Weiterleitung', () => {
+    expect(manifest.content_scripts).toEqual([{ matches: ['https://doppel.fit/*'], js: ['doppel-count.js'], all_frames: true, run_at: 'document_start' }]);
     for (const f of manifest.content_scripts.flatMap((c) => c.js)) expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
     expect(manifest.host_permissions).toContain('https://doppel.fit/*');
+  });
+
+  it('hat einen Hintergrund, der als Datei mitkommt', () => {
+    expect(manifest.background).toEqual({ service_worker: 'background.js' });
+    expect(fs.existsSync(path.join(dir, manifest.background.service_worker))).toBe(true);
   });
 
   it('enthält keinen privaten Schlüssel', () => {

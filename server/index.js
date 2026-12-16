@@ -100,7 +100,7 @@ const app = createApp({ config, store, getPort: () => port, extraRouters: [
   haulRouter({ store, fx: createFx() }),
   shippingRouter(),
   setupRouter({ checks: setupChecks, installer }),
-  extRouter({ importer, root: config.root, version: appVersion }),
+  extRouter({ importer, store, root: config.root, version: appVersion }),
   tiktokRouter({ service: tiktok }),
   webInfo,
 ] });

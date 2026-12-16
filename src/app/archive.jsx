@@ -8,6 +8,7 @@ import { dismissEntry, restoreEntry, isImporting } from '../../shared/wishlist.j
 import { bestShopLink } from '../../shared/shops.js';
 import { dominantColors } from '../lib/images.js';
 import { useToast } from './toast.jsx';
+import { mergeDoppelCounts } from './merge.js';
 
 const ArchiveContext = createContext(null);
 
@@ -407,17 +408,32 @@ export function ArchiveProvider({ children }) {
     } catch { /* bleibt lokal gesehen, beim nächsten Laden neu */ }
   }, []);
 
+  // Bildanzahlen, die die Erweiterung aus einem doppel.fit-Tab gemeldet hat.
+  const refreshDoppel = useCallback(async () => {
+    try {
+      const server = await api.get('/api/history');
+      setData((d) => {
+        const history = mergeDoppelCounts(d.history, server);
+        return history === d.history ? d : { ...d, history };
+      });
+    } catch { /* beim nächsten Mal */ }
+  }, []);
+
   // Alle 2 Minuten und beim Zurückkehren in den Tab nachsehen, solange die App sichtbar ist.
   useEffect(() => {
     if (status !== 'ready') return undefined;
-    const tick = () => { if (document.visibilityState === 'visible') refreshDrops(); };
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshDrops();
+      refreshDoppel();
+    };
     const timer = setInterval(tick, 120_000);
     document.addEventListener('visibilitychange', tick);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [status, refreshDrops]);
+  }, [status, refreshDrops, refreshDoppel]);
 
   const saveProfile = useCallback(async (profile) => {
     try {

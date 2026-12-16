@@ -11,8 +11,9 @@ import FilterBar, { useViewFilters } from '../wardrobe/FilterBar.jsx';
 import GarmentCard from '../wardrobe/GarmentCard.jsx';
 import WishlistPanel from './WishlistPanel.jsx';
 import LinkPaste from './LinkPaste.jsx';
-import DoppelWindow from '../doppel/DoppelWindow.jsx';
+import { useDoppelWindow } from '../doppel/useDoppelWindow.jsx';
 import { doppelUrl } from '../../../shared/doppel.js';
+import { openExternal } from '../../lib/external.js';
 import { applyFilters, facets, sanitizeFilters, basicFilters, categoryTabs } from '../../../shared/filter.js';
 import { CATEGORIES } from '../../../shared/categories.js';
 import { predictFit } from '../../../shared/fit/predict.js';
@@ -72,10 +73,12 @@ function HaulAction({ entry, onToggle }) {
   );
 }
 
-// „d“ in der Kartenecke: das Teil auf doppel.fit ansehen, in Maßarchiv.
-// Mit bekannter Bildanzahl wird es zur Pille „d 994“.
-function DoppelAction({ entry, onOpen }) {
-  if (!doppelUrl(entry.links)) return null;
+// „d“ in der Kartenecke: das Teil auf doppel.fit ansehen, im eingestellten
+// Browser mit deiner Anmeldung dort; in der App geht es über das Panel. Mit
+// bekannter Bildanzahl wird es zur Pille „d 994“.
+function DoppelAction({ entry }) {
+  const url = doppelUrl(entry.links);
+  if (!url) return null;
   const name = entry.name || entry.brand || 'Teil';
   const count = entry.doppel?.count;
   const label = `Auf doppel.fit ansehen: ${name}${count !== undefined ? `, ${formatCount(count)} QC-Bilder` : ''}`;
@@ -86,7 +89,7 @@ function DoppelAction({ entry, onOpen }) {
       data-wide={count !== undefined || undefined}
       aria-label={label}
       title={count !== undefined ? `${formatCount(count)} QC-Bilder auf doppel.fit` : 'Auf doppel.fit ansehen'}
-      onClick={(e) => { e.stopPropagation(); onOpen(entry, e.currentTarget.closest('article')?.getBoundingClientRect() ?? null); }}
+      onClick={(e) => { e.stopPropagation(); openExternal(url); }}
     >
       <span className="text-[16px] leading-none" aria-hidden>d</span>
       {count !== undefined && <span className="t-mono text-[11px] leading-none" aria-hidden>{formatCount(count)}</span>}
@@ -117,8 +120,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
   const [filters, setFilters] = useViewFilters('wunschliste', DEFAULTS);
   const [selectedId, setSelectedId] = useState(null);
   const { rate } = useFxRate();
-  const [doppel, setDoppel] = useState(null);
-  const openDoppel = (entry, rect) => setDoppel({ entry, rect });
+  const [openDoppel, doppelWindow] = useDoppelWindow();
 
   // Live-Urteil für jede Karte (rechnet nur neu, wenn sich Daten ändern).
   const entries = useMemo(() => history.map((h) => {
@@ -203,7 +205,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
                     meta={[priceText(h, rate), shortDate(dismissedView ? h.dismissed?.at ?? h.date : h.date)].filter(Boolean).join(' · ')}
                     actions={h.id === selectedId ? null : (
                       <>
-                        {!isImporting(h) && <DoppelAction entry={h} onOpen={openDoppel} />}
+                        {!isImporting(h) && <DoppelAction entry={h} />}
                         {!dismissedView && !isImporting(h) && <HaulAction entry={h} onToggle={haul} />}
                         <TrashAction entry={h} dismissedView={dismissedView} onTrash={trash} />
                       </>
@@ -229,9 +231,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
           </div>
         </>
       )}
-      <AnimatePresence>
-        {doppel && <DoppelWindow key={doppel.entry.id} entry={history.find((h) => h.id === doppel.entry.id) ?? doppel.entry} rect={doppel.rect} onClose={() => setDoppel(null)} />}
-      </AnimatePresence>
+      {doppelWindow}
     </main>
   );
 }

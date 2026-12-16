@@ -31,6 +31,17 @@ export function refOfFrame(name) {
   return s.startsWith(FRAME_PREFIX) ? s.slice(FRAME_PREFIX.length) : null;
 }
 
+// Meldung der Erweiterung aus einem normalen Browser-Tab, der über den Link
+// von Maßarchiv kam: { platform, id, count } → Link und Anzahl, sonst null.
+export function readDoppelReport(body) {
+  if (!body || typeof body !== 'object') return null;
+  const { platform, id, count } = body;
+  if (!['taobao', 'weidian', '1688'].includes(platform)) return null;
+  if (typeof id !== 'string' || !/^\d{5,20}$/.test(id)) return null;
+  if (!Number.isInteger(count) || count < 0 || count > MAX_QC_COUNT) return null;
+  return { url: `${DOPPEL_ORIGIN}/item/${platform}/${id}`, count };
+}
+
 // Nachricht der Erweiterung aus dem Frame: { source, ref, count }.
 export function readDoppelMessage(data) {
   if (!data || typeof data !== 'object' || data.source !== 'massarchiv-doppel') return null;
