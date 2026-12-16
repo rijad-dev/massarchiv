@@ -214,3 +214,15 @@ describe('Commons wie es heute aussieht', () => {
     expect(calls.length).toBeLessThanOrEqual(10);
   });
 });
+
+describe('Seitenverhältnis', () => {
+  it('nimmt auch quadratische Fotos, aber keine Querformate', async () => {
+    const pages = [file(301, 'File:Q.jpg', { w: 2000, h: 2000 }), file(302, 'File:H.jpg', { w: 1600, h: 2000 }), file(303, 'File:W.jpg', { w: 2400, h: 2000 })];
+    const filler = Array.from({ length: 10 }, (_, i) => file(400 + i, `File:F${i}.jpg`));
+    const { impl } = fakeFetch([(u) => (u.hostname === 'commons.wikimedia.org' ? { query: { pages: [...pages, ...filler] } } : undefined)]);
+    const ids = (await createWikimedia({ fetchImpl: impl, random: () => 0 }).listCandidates('Person E')).map((c) => c.pageid);
+    expect(ids).toContain(301);
+    expect(ids).toContain(302);
+    expect(ids).not.toContain(303);
+  });
+});

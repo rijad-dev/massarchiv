@@ -36,5 +36,7 @@ async function request(method, url, body, { signal, timeout = 30_000 } = {}) {
 export const api = {
   get: (url, opts) => request('GET', url, undefined, opts),
   post: (url, body, opts) => request('POST', url, body ?? {}, opts),
+  put: (url, body, opts) => request('PUT', url, body ?? {}, opts),
+  patch: (url, body, opts) => request('PATCH', url, body ?? {}, opts),
   del: (url, opts) => request('DELETE', url, undefined, opts),
 };

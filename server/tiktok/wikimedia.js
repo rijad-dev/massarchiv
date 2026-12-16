@@ -5,7 +5,7 @@
 //    mit seiner Commons-Kategorie (P373 oder Sitelink).
 // 2. Fotos der Kategorie, bei zu wenigen auch aus Unterkategorien mit dem
 //    Namen der Person (Sammelkategorien wie „… by year“ eine Ebene tiefer): nur
-//    JPEG/PNG im Hochformat, groß genug, mit freier Lizenz (CC0, Public Domain,
+//    JPEG/PNG im Hoch- oder Quadratformat, groß genug, mit freier Lizenz (CC0, Public Domain,
 //    CC BY, CC BY-SA), ohne Unterschriften, Wachsfiguren, Gemälde und Ähnliches.
 // 3. Laden nur von upload.wikimedia.org oder thumb.wikimedia.org (Vorschauen)
 //    in der Standardbreite 1280 px; andere Breiten lehnt Wikimedia mit 429 ab.
@@ -22,7 +22,7 @@ const USER_AGENT = 'LocalSlideTool/1.0 (single-user desktop app)';
 const MAX_JSON = 2 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 const MIN_HEIGHT = 1200;
-const MIN_RATIO = 1.25;
+const MIN_RATIO = 1; // Hoch- oder Quadratformat; zu breite Freisteller fallen danach weg.
 const ENOUGH = 10;
 const MAX_SUBCATS = 3;
 const MAX_CANDIDATES = 300;
