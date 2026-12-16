@@ -1,7 +1,8 @@
 // Haul: Teile von der Wunschliste zusammenstellen, die zusammen bestellt
 // werden. Gewicht pro Teil (oder geschätzt) plus Verpackung, Preis in ¥ und €.
 // Preise kommen von Weidian, aus dem Albumtitel oder von Hand; der Kurs von
-// der EZB oder von Hand.
+// der EZB oder von Hand. Ein Klick auf den Namen zeigt das Produkt im Panel
+// der Wunschliste, solange steht es rechts statt der Summe.
 
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
@@ -12,6 +13,8 @@ import { PageHead } from '../../ui/parts.jsx';
 import Lightbox from '../../ui/Lightbox.jsx';
 import HaulRow from './HaulRow.jsx';
 import ShippingWindow from './ShippingWindow.jsx';
+import WishlistPanel from '../wishlist/WishlistPanel.jsx';
+import { useDoppelWindow } from '../doppel/useDoppelWindow.jsx';
 import { DEFAULT_AGENT } from '../../../shared/agents.js';
 import { haulTotals, cnyToEur, formatWeight, inHaul, DEFAULT_PACKAGING_G } from '../../../shared/haul.js';
 import { bestShopLink } from '../../../shared/shops.js';
@@ -33,10 +36,14 @@ function Line({ label, value, sub, strong = false }) {
   );
 }
 
-export default function HaulView({ onNavigate }) {
+export default function HaulView({ onNavigate, onAdded, onOpenAlbum }) {
   const { history, settings, saveHistory, saveSettings, fetchHaulPrice } = useArchive();
   const toast = useToast();
   const items = useMemo(() => history.filter((h) => inHaul(h) && wishStatus(h) === 'wunsch'), [history]);
+  // Verlässt das Teil den Haul (gekauft, aussortiert), schließt das Panel von selbst.
+  const [selectedId, setSelectedId] = useState(null);
+  const selected = items.find((e) => e.id === selectedId) ?? null;
+  const [openDoppel, doppelWindow] = useDoppelWindow();
   const packagingG = settings?.haul?.packagingG ?? DEFAULT_PACKAGING_G;
   const totals = useMemo(() => haulTotals(items, { packagingG }), [items, packagingG]);
   const { rate } = useFxRate();
@@ -114,15 +121,38 @@ export default function HaulView({ onNavigate }) {
           </div>
         </div>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className={`grid items-start gap-6 ${selected ? 'lg:grid-cols-[minmax(0,1fr)_460px]' : 'lg:grid-cols-[minmax(0,1fr)_380px]'}`}>
           <ul className="flex flex-col gap-2" aria-label="Teile im Haul">
             <AnimatePresence initial={false}>
               {items.map((e) => (
-                <HaulRow key={e.id} entry={e} busy={Boolean(busy[e.id])} onSave={save} onFetchPrice={fetchPrice} onRemove={remove} onOpenImages={openImages} />
+                <HaulRow
+                  key={e.id}
+                  entry={e}
+                  busy={Boolean(busy[e.id])}
+                  selected={e.id === selectedId}
+                  onOpen={(entry) => setSelectedId((id) => (id === entry.id ? null : entry.id))}
+                  onSave={save}
+                  onFetchPrice={fetchPrice}
+                  onRemove={remove}
+                  onOpenImages={openImages}
+                />
               ))}
             </AnimatePresence>
           </ul>
 
+          {selected ? (
+            <AnimatePresence mode="wait">
+              <WishlistPanel
+                key={selected.id}
+                entry={selected}
+                onClose={() => setSelectedId(null)}
+                onAdded={onAdded}
+                onOpenAlbum={onOpenAlbum}
+                onNavigate={onNavigate}
+                onOpenDoppel={openDoppel}
+              />
+            </AnimatePresence>
+          ) : (
           <aside className="order-first rounded-card bg-surface p-5 lg:sticky lg:top-4 lg:order-none" aria-label="Summe">
             <h2 className="t-h3 mb-3">Zusammen</h2>
             <Line label="Teile" value={totals.count} />
@@ -161,9 +191,11 @@ export default function HaulView({ onNavigate }) {
               <button type="button" className="btn btn-ghost text-tight" onClick={clear}>Haul leeren</button>
             </div>
           </aside>
+          )}
         </div>
       )}
       {viewer && <Lightbox images={viewer.images} startIndex={viewer.start} origin={viewer.origin} onClose={() => setViewer(null)} />}
+      {doppelWindow}
       <AnimatePresence>
         {shipping && (
           <ShippingWindow
