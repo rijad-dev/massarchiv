@@ -28,6 +28,8 @@ import { parseYupooUrl } from '../../../shared/yupoo.js';
 import { shortDate, uid, garmentTitle, formatCount } from '../../lib/format.js';
 import { priceText, linkLabel } from './wish.js';
 import { useFxRate } from '../../lib/fx.js';
+import { openLabel } from '../../lib/external.js';
+import ExternalLink from '../../ui/ExternalLink.jsx';
 import { doppelUrl } from '../../../shared/doppel.js';
 
 function Gallery({ entry, renderAction, renderCorner }) {
@@ -71,7 +73,9 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newLink, setNewLink] = useState('');
   const { rate } = useFxRate();
-  const hasDoppel = Boolean(doppelUrl(local.links));
+  const doppelLink = doppelUrl(local.links);
+  const hasDoppel = Boolean(doppelLink);
+  const openText = openLabel(settings);
   const live = useMemo(() => predictFit({ wardrobe, product: local, prefs, profile }), [wardrobe, local, prefs, profile]);
   const size = picked ?? live.recommended ?? '';
   const status = wishStatus(local);
@@ -156,11 +160,18 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
       <div className="mb-4 mt-4 min-w-0">
         <div className="t-h3 truncate">{local.name || local.brand || 'Ohne Namen'}</div>
         <div className="t-mono truncate text-[12px] text-ink-2">{[local.brand, local.category, priceText(local, rate)].filter(Boolean).join(' · ')}</div>
-        {hasDoppel && onOpenDoppel && (
-          <button type="button" className="mt-2 inline-flex max-w-full items-center gap-2 text-left text-[13px] text-accent underline-offset-4 hover:underline" onClick={(e) => onOpenDoppel(entry, e.currentTarget.getBoundingClientRect())}>
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-tint text-[13px] leading-none no-underline" aria-hidden>d</span>
-            <span className="truncate">{entry.doppel ? `${formatCount(entry.doppel.count)} QC-Bilder auf doppel.fit · Stand ${shortDate(entry.doppel.at)}` : 'Auf doppel.fit ansehen'}</span>
-          </button>
+        {hasDoppel && (
+          <div className="mt-2 flex max-w-full items-center gap-3 text-[13px]">
+            <ExternalLink href={doppelLink} className="inline-flex min-w-0 items-center gap-2 text-accent underline-offset-4 hover:underline" title={openText}>
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-tint text-[13px] leading-none no-underline" aria-hidden>d</span>
+              <span className="truncate">{entry.doppel ? `${formatCount(entry.doppel.count)} QC-Bilder auf doppel.fit · Stand ${shortDate(entry.doppel.at)}` : 'Auf doppel.fit ansehen'}</span>
+            </ExternalLink>
+            {onOpenDoppel && (
+              <button type="button" className="shrink-0 text-ink-2 underline-offset-4 hover:text-ink hover:underline" onClick={(e) => onOpenDoppel(entry, e.currentTarget.getBoundingClientRect())}>
+                In der App
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -191,9 +202,9 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
         <Accordion title="Notizen & Links" hint={`${(local.links ?? []).length} Links`} icon={NotebookPen} open={open === 'notes'} onToggle={() => toggle('notes')}>
           <textarea className="input" value={local.productNote ?? ''} onChange={(e) => update({ productNote: e.target.value })} placeholder="Notizen zum Produkt" aria-label="Notizen zum Produkt" />
           <ul className="mt-3 flex flex-wrap gap-2">
-            {hasDoppel && onOpenDoppel && (
+            {hasDoppel && (
               <li className="flex items-center rounded-pill border border-line bg-surface px-3 py-1 text-[14px]">
-                <button type="button" className="text-accent underline-offset-4 hover:underline" onClick={(e) => onOpenDoppel(entry, e.currentTarget.getBoundingClientRect())}>doppel.fit</button>
+                <ExternalLink href={doppelLink} className="text-accent underline-offset-4 hover:underline" title={openText}>doppel.fit</ExternalLink>
               </li>
             )}
             {(local.links ?? []).map((link) => {
@@ -203,7 +214,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
                   {album ? (
                     <button type="button" className="text-accent underline-offset-4 hover:underline" onClick={() => onOpenAlbum(link)}>{linkLabel(link)}</button>
                   ) : (
-                    <a href={link} target="_blank" rel="noreferrer noopener" className="text-accent underline-offset-4 hover:underline">{linkLabel(link)}</a>
+                    <ExternalLink href={link} className="text-accent underline-offset-4 hover:underline">{linkLabel(link)}</ExternalLink>
                   )}
                   <button type="button" className="rounded-full p-1 text-ink-3 hover:text-tight" onClick={() => update({ links: local.links.filter((l) => l !== link) })} aria-label={`${linkLabel(link)} entfernen`}><X size={13} strokeWidth={1.5} /></button>
                 </li>

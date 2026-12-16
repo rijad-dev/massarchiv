@@ -8,6 +8,22 @@ import { withCutout } from '../lib/cutout.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// Bildanzahlen von doppel.fit, die die Erweiterung aus einem Browser-Tab
+// gemeldet hat, in die geladene Wunschliste übernehmen. Das Feld führt nur der
+// Server; alles andere bleibt, wie es ist. Ohne Änderung kommt dieselbe Liste
+// zurück, damit nichts neu rendert.
+export function mergeDoppelCounts(list, server) {
+  const fresh = new Map((server ?? []).filter((h) => h?.doppel).map((h) => [h.id, h.doppel]));
+  let changed = false;
+  const next = list.map((h) => {
+    const doppel = fresh.get(h.id);
+    if (!doppel || same(doppel, h.doppel)) return h;
+    changed = true;
+    return { ...h, doppel };
+  });
+  return changed ? next : list;
+}
+
 export function mergeServerChanges(local, external, previous) {
   const changes = {};
   if (previous) {

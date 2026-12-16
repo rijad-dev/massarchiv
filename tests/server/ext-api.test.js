@@ -23,7 +23,7 @@ const importer = {
 
 beforeEach(async () => {
   calls = [];
-  t = await startTestApp({ extraRouters: ({ config }) => [extRouter({ importer, root: config.root, version: '2.1.0' })] });
+  t = await startTestApp({ extraRouters: ({ config, store }) => [extRouter({ importer, store, root: config.root, version: '2.1.0' })] });
 });
 afterEach(async () => { await t.close(); });
 
@@ -71,5 +71,29 @@ describe('Schnittstelle der Browser-Erweiterung', () => {
     big[0] = 0xff; big[1] = 0xd8; big[2] = 0xff;
     expect((await post(page({ images: [{ data: big.toString('base64') }] }))).status).toBe(400);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('Bildanzahl aus einem doppel.fit-Tab', () => {
+  const wish = (id, links) => ({ id, date: '2026-12-16T10:00:00.000Z', category: 'Hoodie / Pullover', brand: 'Marke', name: `Teil ${id}`, links });
+  const report = (body, origin = EXT) => t.request({ method: 'POST', url: '/api/ext/doppel', origin, host: `127.0.0.1:${t.port}`, body });
+
+  it('gilt für jedes Teil mit diesem Shop-Artikel, auch über Tmall, und nur für die', async () => {
+    await t.store.saveHistoryEntry(wish('a', ['https://item.taobao.com/item.htm?id=700012345678']));
+    await t.store.saveHistoryEntry(wish('b', ['https://detail.tmall.com/item.htm?id=700012345678']));
+    await t.store.saveHistoryEntry(wish('c', ['https://item.taobao.com/item.htm?id=700099999999']));
+    const r = await report({ platform: 'taobao', id: '700012345678', count: 994 });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ updated: 2 });
+    expect((await t.store.getHistoryEntry('a')).doppel).toEqual({ count: 994, at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) });
+    expect((await t.store.getHistoryEntry('b')).doppel.count).toBe(994);
+    expect((await t.store.getHistoryEntry('c')).doppel).toBeUndefined();
+  });
+
+  it('lehnt ungültige Meldungen und fremde Herkunft ab', async () => {
+    for (const bad of [{ platform: 'amazon', id: '700012345678', count: 1 }, { platform: 'taobao', id: '12', count: 1 }, { platform: 'taobao', id: '700012345678', count: -1 }, { platform: 'taobao', id: 700012345678, count: 1 }]) {
+      expect((await report(bad)).status).toBe(400);
+    }
+    expect((await report({ platform: 'taobao', id: '700012345678', count: 1 }, 'https://doppel.fit')).status).toBe(403);
   });
 });

@@ -1,20 +1,22 @@
-// doppel.fit für ein Teil der Wunschliste, im Fensterstil der Leinwand: steigt
-// aus der Karte auf, oben Schließen, Neu laden, Name mit Bildanzahl und „Im
-// normalen Browser öffnen“. Liest die Erweiterung die Anzahl ab, wird sie am
-// Teil gespeichert.
+// doppel.fit für ein Teil der Wunschliste, in der App und im Fensterstil der
+// Leinwand: steigt aus dem Panel auf, oben Schließen, Neu laden, Name mit
+// Bildanzahl und „In Chrome öffnen“ (der eingestellte Browser). Liest die
+// Erweiterung die Anzahl ab, wird sie am Teil gespeichert.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X, RotateCw, ArrowUpRight } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import SheetWindow from '../../ui/SheetWindow.jsx';
+import ExternalLink from '../../ui/ExternalLink.jsx';
 import DoppelFrame from './DoppelFrame.jsx';
 import { doppelUrl } from '../../../shared/doppel.js';
 import { formatCount } from '../../lib/format.js';
+import { openLabel } from '../../lib/external.js';
 
 const barButton = 'grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-ink transition-colors hover:bg-[rgba(255,255,255,0.7)]';
 
 export default function DoppelWindow({ entry, rect, onClose }) {
-  const { saveDoppelCount } = useArchive();
+  const { saveDoppelCount, settings } = useArchive();
   const url = doppelUrl(entry.links);
   const frame = useRef(null);
   const [count, setCount] = useState(entry.doppel?.count ?? null);
@@ -46,9 +48,9 @@ export default function DoppelWindow({ entry, rect, onClose }) {
           <div className="t-mono truncate text-[11px] text-ink-2">{name}{count !== null ? ` · ${formatCount(count)} QC-Bilder` : ''}</div>
         </div>
         {url && (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm shrink-0 bg-[rgba(255,255,255,0.75)]" title="Klappt die Prüfung von doppel.fit hier nicht, geht es im normalen Browser">
-            Im Browser öffnen <ArrowUpRight size={15} strokeWidth={1.5} aria-hidden />
-          </a>
+          <ExternalLink href={url} className="btn btn-sm shrink-0 bg-[rgba(255,255,255,0.75)]" title="Mit deiner Anmeldung bei doppel.fit">
+            {openLabel(settings)} <ArrowUpRight size={15} strokeWidth={1.5} aria-hidden />
+          </ExternalLink>
         )}
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-[14px] bg-surface shadow-[0_1px_0_rgba(255,255,255,0.8),0_0_0_1px_rgba(11,11,11,0.06)]">

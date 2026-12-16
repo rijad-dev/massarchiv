@@ -2,13 +2,15 @@
 // schreiben (server/security.js). Ping und Stand zeigen, ob sie verbunden ist;
 // /ext/page übernimmt die offene Seite auf die Wunschliste. Yupoo und Weidian
 // liest der Server selbst, alle anderen Seiten bringen ihre Fotos mit
-// (Base64, geprüft auf JPEG, PNG oder WebP, mit festen Grenzen).
+// (Base64, geprüft auf JPEG, PNG oder WebP, mit festen Grenzen). /ext/doppel
+// nimmt die Bildanzahl aus einem doppel.fit-Tab an.
 
 import path from 'node:path';
 import express from 'express';
 import { EXTENSION_ID, EXTENSION_ORIGIN, EXT_LIMITS } from '../../shared/extension.js';
 import { sniffImageType } from '../uploads.js';
 import { classifyLink } from '../wishlist/resolve.js';
+import { doppelUrl, readDoppelReport } from '../../shared/doppel.js';
 import { send, badRequest } from './respond.js';
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -32,7 +34,7 @@ function decodeImage(data, maxBytes) {
   return { buffer, type };
 }
 
-export function extRouter({ importer, root, version, now = () => new Date().toISOString() }) {
+export function extRouter({ importer, store = null, root, version, now = () => new Date().toISOString() }) {
   const r = express.Router();
   let lastSeen = null;
 
@@ -62,6 +64,18 @@ export function extRouter({ importer, root, version, now = () => new Date().toIS
       thumb: i?.thumb ? decodeImage(i.thumb, EXT_LIMITS.thumbBytes) : null,
     }));
     return importer.startFromPage({ url, title, text, images });
+  }));
+
+  // Bildanzahl aus einem doppel.fit-Tab, den Maßarchiv im Browser geöffnet
+  // hat. Gilt für jedes Teil der Wunschliste mit diesem Shop-Artikel.
+  r.post('/ext/doppel', send(async (req) => {
+    const report = readDoppelReport(req.body);
+    if (!report) throw badRequest('Ungültige Meldung von doppel.fit.');
+    if (!store) return { updated: 0 };
+    const at = now();
+    const matches = (await store.getHistory()).filter((h) => doppelUrl(h.links) === report.url);
+    for (const h of matches) await store.saveHistoryEntry({ ...h, doppel: { count: report.count, at } });
+    return { updated: matches.length };
   }));
 
   return r;

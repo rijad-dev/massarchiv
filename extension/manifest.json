@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Maßarchiv",
   "short_name": "Maßarchiv",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offene Produktseiten auf die Maßarchiv-Wunschliste legen und jede Seite als Website oder Text speichern.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1ihGA49WZf3fyHcKADVZmF+L4FF1FsTiAP9DNcZbXjbYBePJ1xeu7HMX6MJUtYq88CXtxcHQj/UDrjM7Krf2Fcf8QMXbyLs/SC5PgNsRIM66F5yU5pB5Llmm55CSAfk6gJjGEWSBqL0INmvNwwsLJkEnnArMKJf0XpdXCMVUeCEypVQhr19aDNAPWWhOMtSvS+hwHWdo2mbVUKVGwc3TPYs5o9zc6hR9tL3Zlr+Zd8nkq7vGdJ6zHo14uPjvgK3wrZp5y5upmV6oZS1HrDudxuDlyy2TIMRWLzNB7eb+PGN88GccNPItsrVEo1XMiazH8g/auu+Xxw3BVMl1bfAdoQIDAQAB",
   "minimum_chrome_version": "116",
@@ -26,8 +26,9 @@
     "https://*.kakobuy.com/*",
     "https://doppel.fit/*"
   ],
+  "background": { "service_worker": "background.js" },
   "content_scripts": [
-    { "matches": ["https://doppel.fit/*"], "js": ["doppel-count.js"], "all_frames": true, "run_at": "document_idle" }
+    { "matches": ["https://doppel.fit/*"], "js": ["doppel-count.js"], "all_frames": true, "run_at": "document_start" }
   ],
   "optional_host_permissions": ["https://*/*", "http://*/*"]
 }
