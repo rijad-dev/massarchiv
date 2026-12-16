@@ -6,6 +6,8 @@ import {
   resolveBrowserExecutable,
   validateBrowserPath,
   defaultProfileDir,
+  isSafeProfileName,
+  detectBrowserProfiles,
 } from '../browser-launcher.js';
 
 const URL_APP = 'http://localhost:4215';
@@ -88,6 +90,70 @@ describe('buildLaunchArgv', () => {
   it('externe Links (ohne App-Fenster): immer nur die URL', () => {
     expect(buildLaunchArgv({ exe: 'msedge.exe', url: 'https://example.com' })).toEqual(['https://example.com']);
     expect(buildLaunchArgv({ exe: 'firefox.exe', url: 'https://example.com', appWindow: false })).toEqual(['https://example.com']);
+  });
+
+  it('mit Browser-Profil: App-Fenster und Links im selben Profil, ohne eigenes Profil', () => {
+    const app = buildLaunchArgv({ exe: 'chrome.exe', url: URL_APP, appWindow: true, profileDir: 'C:\\p', browserProfile: 'Profile 2' });
+    expect(app).toEqual([`--app=${URL_APP}`, '--profile-directory=Profile 2', '--no-first-run', '--no-default-browser-check']);
+    expect(buildLaunchArgv({ exe: 'chrome.exe', url: 'https://example.com', browserProfile: 'Profile 2' })).toEqual(['--profile-directory=Profile 2', 'https://example.com']);
+  });
+
+  it('Browser-Profil gilt nur für die Chromium-Familie und nur mit sicherem Namen', () => {
+    expect(buildLaunchArgv({ exe: 'firefox.exe', url: 'https://example.com', browserProfile: 'Profile 2' })).toEqual(['https://example.com']);
+    for (const bad of ['--disable-web-security', '../x', 'Profil"1', '', 7]) {
+      const argv = buildLaunchArgv({ exe: 'chrome.exe', url: URL_APP, appWindow: true, profileDir: 'C:\\p', browserProfile: bad });
+      expect(argv).toContain('--user-data-dir=C:\\p');
+      expect(argv.some((a) => a.startsWith('--profile-directory'))).toBe(false);
+    }
+  });
+});
+
+describe('isSafeProfileName', () => {
+  it('erlaubt die Ordnernamen der Browser', () => {
+    for (const ok of ['Default', 'Profile 1', 'Profile 12', 'Guest Profile']) expect(isSafeProfileName(ok)).toBe(true);
+  });
+
+  it('lehnt Argumente, Pfade und Sonderzeichen ab', () => {
+    for (const bad of ['--app=x', '-x', '../Default', 'Profile\\1', 'a"b', ' Default', '', null, 'x'.repeat(41)]) expect(isSafeProfileName(bad)).toBe(false);
+  });
+});
+
+describe('detectBrowserProfiles', () => {
+  const env = { LOCALAPPDATA: 'C:\\Users\\nutzer\\AppData\\Local' };
+  const state = {
+    profile: {
+      last_used: 'Profile 3',
+      info_cache: { 'Profile 3': { name: 'Arbeit' }, Default: { name: 'Privat' }, 'Profile 10': { name: 'Test' }, '--böse': { name: 'x' } },
+    },
+  };
+  const reader = (expected, content) => (file) => {
+    if (file !== expected) throw new Error(`unerwartet: ${file}`);
+    return JSON.stringify(content);
+  };
+
+  it('liest Chrome-Profile aus Local State, sortiert und mit zuletzt benutztem', () => {
+    const file = 'C:\\Users\\nutzer\\AppData\\Local\\Google\\Chrome\\User Data\\Local State';
+    const r = detectBrowserProfiles('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', { platform: 'win32', env, readFileSync: reader(file, state) });
+    expect(r).toEqual({
+      profiles: [{ dir: 'Default', name: 'Privat' }, { dir: 'Profile 3', name: 'Arbeit' }, { dir: 'Profile 10', name: 'Test' }],
+      lastUsed: 'Profile 3',
+    });
+  });
+
+  it('kennt Edge und Brave', () => {
+    const edge = 'C:\\Users\\nutzer\\AppData\\Local\\Microsoft\\Edge\\User Data\\Local State';
+    expect(detectBrowserProfiles('msedge.exe', { platform: 'win32', env, readFileSync: reader(edge, state) }).profiles).toHaveLength(3);
+    const brave = 'C:\\Users\\nutzer\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\Local State';
+    expect(detectBrowserProfiles('brave.exe', { platform: 'win32', env, readFileSync: reader(brave, state) }).profiles).toHaveLength(3);
+  });
+
+  it('liefert ohne Datei, bei kaputtem Inhalt oder anderem Browser nichts, statt zu werfen', () => {
+    const none = { profiles: [], lastUsed: null };
+    const missing = () => { throw new Error('ENOENT'); };
+    expect(detectBrowserProfiles('chrome.exe', { platform: 'win32', env, readFileSync: missing })).toEqual(none);
+    expect(detectBrowserProfiles('chrome.exe', { platform: 'win32', env, readFileSync: () => '{kaputt' })).toEqual(none);
+    expect(detectBrowserProfiles('firefox.exe', { platform: 'win32', env, readFileSync: missing })).toEqual(none);
+    expect(detectBrowserProfiles('chrome.exe', { platform: 'linux', env, readFileSync: missing })).toEqual(none);
   });
 });
 

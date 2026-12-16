@@ -8,6 +8,7 @@ import { Star, Pencil, Trash2, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { normalizeTags } from '../../../shared/sellers.js';
 import { shortDate } from '../../lib/format.js';
 import { usePrefetchOnHover } from '../../lib/web.js';
+import ExternalLink from '../../ui/ExternalLink.jsx';
 
 export function StarButton({ on, onToggle, label }) {
   return (
@@ -105,7 +106,7 @@ const SellerRow = forwardRef(function SellerRow({ seller, onOpen, onToggleFavori
             <div className="flex items-center gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
               <button type="button" className="btn btn-ghost btn-icon" onClick={(e) => { e.stopPropagation(); setEditing(true); }} aria-label={`${seller.name} bearbeiten`}><Pencil size={16} strokeWidth={1.5} /></button>
               {inApp && (
-                <a href={seller.url} target="_blank" rel="noreferrer noopener" className="btn btn-ghost btn-icon" onClick={(e) => e.stopPropagation()} aria-label={`${seller.name} im Browser öffnen`}><ArrowUpRight size={16} strokeWidth={1.5} /></a>
+                <ExternalLink href={seller.url} className="btn btn-ghost btn-icon" onClick={(e) => e.stopPropagation()} aria-label={`${seller.name} im Browser öffnen`}><ArrowUpRight size={16} strokeWidth={1.5} /></ExternalLink>
               )}
             </div>
             <span className="grid h-10 w-10 place-items-center text-ink-2 transition-transform duration-300 group-hover:translate-x-1" aria-hidden><Arrow size={22} strokeWidth={1.25} /></span>

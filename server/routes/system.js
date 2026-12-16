@@ -1,7 +1,7 @@
 // System-Routen: Healthcheck, Browser-Erkennung und -Prüfung, externe Links.
 
 import express from 'express';
-import { detectBrowsers, validateBrowserPath, openUrl, isSafeExternalUrl } from '../../browser-launcher.js';
+import { detectBrowsers, validateBrowserPath, openUrl, isSafeExternalUrl, resolveBrowserExecutable, browserFamily, detectBrowserProfiles } from '../../browser-launcher.js';
 
 export function systemRouter({ store }) {
   const r = express.Router();
@@ -14,6 +14,19 @@ export function systemRouter({ store }) {
       res.json({ browsers: detectBrowsers() });
     } catch {
       res.json({ browsers: [] });
+    }
+  });
+
+  // Profile des gespeicherten eigenen Browsers (Chromium-Familie), damit
+  // App-Fenster und Links dessen Anmeldungen nutzen können. Nur Vorschläge.
+  r.get('/browser/profiles', async (req, res) => {
+    try {
+      const { browser } = await store.getAppSettings();
+      const resolved = resolveBrowserExecutable(browser);
+      if (!resolved.ok || !resolved.exe || browserFamily(resolved.exe) !== 'chromium') return res.json({ profiles: [], lastUsed: null });
+      return res.json(detectBrowserProfiles(resolved.exe));
+    } catch {
+      return res.json({ profiles: [], lastUsed: null });
     }
   });
 

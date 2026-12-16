@@ -1,11 +1,14 @@
 // Leiste der Leinwand: Schließen, Zurück, Vor, Neu laden, wo man gerade ist,
-// die Tabs Yupoo und doppel.fit, Suche im Seller, im normalen Browser öffnen
-// und der Stern.
+// die Tabs Yupoo und doppel.fit, Suche im Seller, im eingestellten Browser
+// öffnen und der Stern.
 
 import React, { useId, useState } from 'react';
 import { motion } from 'motion/react';
 import { X, ArrowLeft, ArrowRight, RotateCw, ArrowUpRight, Search, Star } from 'lucide-react';
+import { useArchive } from '../../app/archive.jsx';
 import { formatCount } from '../../lib/format.js';
+import { openLabel } from '../../lib/external.js';
+import ExternalLink from '../../ui/ExternalLink.jsx';
 
 // „Titel | Album | seller | Supplier Product Catalog“ → „Titel“
 export function shortTitle(title) {
@@ -57,6 +60,8 @@ function SourceTabs({ tab, onTab, doppelEnabled, doppelCount }) {
 
 export default function BrowserBar({ meta, fallbackName, loading, canBack, canForward, onClose, onBack, onForward, onReload, onSearch, externalUrl, star, tab = 'yupoo', onTab = null, doppelEnabled = false, doppelCount = null }) {
   const [query, setQuery] = useState('');
+  const { settings } = useArchive();
+  const openText = openLabel(settings);
   const name = meta?.sellerName || meta?.seller || fallbackName;
   const place = meta?.kind === 'album' ? `Album · ${shortTitle(meta.title)}` : meta?.kind === 'fehler' ? 'Nicht geladen' : shortTitle(meta?.title) || 'Lädt…';
 
@@ -87,14 +92,14 @@ export default function BrowserBar({ meta, fallbackName, loading, canBack, canFo
       </form>
       <div className="flex items-center gap-1">
         {externalUrl && tab === 'doppel' && (
-          <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm bg-[rgba(255,255,255,0.75)]" title="Klappt die Prüfung von doppel.fit hier nicht, geht es im normalen Browser">
-            Im Browser öffnen <ArrowUpRight size={15} strokeWidth={1.5} aria-hidden />
-          </a>
+          <ExternalLink href={externalUrl} className="btn btn-sm bg-[rgba(255,255,255,0.75)]" title="Mit deiner Anmeldung bei doppel.fit">
+            {openText} <ArrowUpRight size={15} strokeWidth={1.5} aria-hidden />
+          </ExternalLink>
         )}
         {externalUrl && tab !== 'doppel' && (
-          <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="grid h-9 w-9 place-items-center rounded-[9px] hover:bg-[rgba(255,255,255,0.7)]" aria-label="Im normalen Browser öffnen" title="Im normalen Browser öffnen">
+          <ExternalLink href={externalUrl} className="grid h-9 w-9 place-items-center rounded-[9px] hover:bg-[rgba(255,255,255,0.7)]" aria-label={openText} title={openText}>
             <ArrowUpRight size={18} strokeWidth={1.5} />
-          </a>
+          </ExternalLink>
         )}
         {star}
       </div>

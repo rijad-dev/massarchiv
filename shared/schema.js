@@ -316,6 +316,10 @@ export function validateAppSettings(s) {
       if (s.browser.mode !== undefined && !['default', 'custom'].includes(s.browser.mode)) errors.push('Browser-Modus ist ungültig.');
       optStr(s.browser, 'path', 500, errors, 'Browser-Pfad');
       optStr(s.browser, 'label', 120, errors, 'Browser-Name');
+      // Profilordner des Browsers („Profile 1“); leer heißt eigenes Profil.
+      if (s.browser.profile !== undefined && s.browser.profile !== '' && !(typeof s.browser.profile === 'string' && /^[A-Za-z][A-Za-z0-9 _-]{0,39}$/.test(s.browser.profile))) {
+        errors.push('Browser-Profil ist ungültig.');
+      }
     }
   }
   if (s.onboarding !== undefined && !isObj(s.onboarding)) errors.push('Onboarding ist ungültig.');
