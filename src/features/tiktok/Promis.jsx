@@ -1,10 +1,13 @@
 // Promis: Personen mit ihren Pool-Fotos und dem Stand bei Wikimedia. Fotos
 // kommen per Ziehen oder Auswahl; Maßarchiv stellt sie frei und erkennt
-// doppelte. Benutzte Fotos bleiben sichtbar, mit dem Post, auf dem sie waren.
+// doppelte. Benutzte Fotos bleiben sichtbar, grau und mit dem Post, auf dem
+// sie waren; das Foto auf dem Cover des Entwurfs trägt einen Rahmen. Ein Klick
+// zeigt ein Foto groß, die Pfeile blättern durch die Fotos der Person.
 
 import React, { useRef, useState } from 'react';
-import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { isImageFile } from './files.js';
+import { photoStatus } from './logic.js';
 
 function WikimediaLine({ person, onUpdate }) {
   const wm = person.wikimedia ?? {};
@@ -38,24 +41,33 @@ function WikimediaLine({ person, onUpdate }) {
   );
 }
 
-function Photo({ promi, postNumber, onRetry, onRemove }) {
+function Photo({ promi, status, label, onOpen, onRetry, onRemove }) {
   const src = promi.cutout ?? promi.original;
-  const used = Boolean(promi.usedAt);
+  const used = status.kind === 'benutzt';
+  const cover = status.kind === 'cover';
   return (
-    <li className="group relative h-[112px] w-[76px] shrink-0 overflow-hidden rounded-lg border border-line bg-canvas">
+    <li className={`group relative h-[112px] w-[76px] shrink-0 overflow-hidden rounded-lg border bg-canvas ${cover ? 'border-accent ring-2 ring-accent' : 'border-line'}`}>
       {promi.state === 'freistellen' ? (
         <div className="skeleton h-full w-full" role="status" aria-label="Wird freigestellt" />
       ) : (
-        <img src={src} alt="" className={`h-full w-full object-contain ${used ? 'opacity-45' : ''}`} loading="lazy" />
+        <button type="button" className="block h-full w-full cursor-zoom-in" onClick={(e) => onOpen(e.currentTarget)} aria-label={`${label}: ${status.label}. Groß ansehen`}>
+          <img src={src} alt="" className={`h-full w-full object-contain transition-[filter,opacity] ${used ? 'opacity-50 grayscale' : ''}`} loading="lazy" />
+        </button>
       )}
-      {used && <span className="t-mono absolute inset-x-0 bottom-0 bg-surface/90 py-0.5 text-center text-[11px] text-ink-2">Post {postNumber ?? '–'}</span>}
-      {promi.source === 'wikimedia' && !used && <span className="absolute left-1 top-1 rounded bg-surface/90 px-1 text-[10px] text-ink-2" title={promi.credit ? `${promi.credit.artist}, ${promi.credit.license}` : ''}>W</span>}
+      {used && (
+        <span className="pointer-events-none absolute left-1 top-1 flex items-center gap-0.5 rounded-md bg-ink px-1.5 py-0.5 text-[11px] text-white">
+          <Check size={11} strokeWidth={2.25} aria-hidden />
+          <span className="t-mono">{status.short}</span>
+        </span>
+      )}
+      {cover && <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-accent py-0.5 text-center text-[11px] text-white">Cover</span>}
+      {promi.source === 'wikimedia' && !cover && <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-surface/90 px-1 text-[10px] text-ink-2" title={promi.credit ? `${promi.credit.artist}, ${promi.credit.license}` : ''}>W</span>}
       {promi.state === 'fehler' && (
         <button type="button" className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-surface/90 p-1 text-center text-[11px] text-tight" onClick={() => onRetry(promi.id)} title={promi.error ?? ''}>
           <RotateCcw size={14} strokeWidth={1.75} aria-hidden /> Freistellen erneut
         </button>
       )}
-      {!used && promi.state !== 'freistellen' && (
+      {!used && !cover && promi.state !== 'freistellen' && (
         <button type="button" className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-md bg-surface/95 text-ink-3 opacity-0 transition-opacity hover:text-tight focus-visible:opacity-100 group-hover:opacity-100" onClick={() => onRemove(promi.id)} aria-label="Foto aus dem Pool nehmen">
           <Trash2 size={13} strokeWidth={1.75} aria-hidden />
         </button>
@@ -64,10 +76,15 @@ function Photo({ promi, postNumber, onRetry, onRemove }) {
   );
 }
 
-function PersonRow({ person, photos, postNumbers, onAddPhotos, onUpdate, onRemove, onRetry, onRemovePhoto }) {
+function PersonRow({ person, photos, statusOf, onOpenPhotos, onAddPhotos, onUpdate, onRemove, onRetry, onRemovePhoto }) {
   const picker = useRef(null);
   const [over, setOver] = useState(false);
   const free = photos.filter((p) => !p.usedAt && p.state === 'fertig').length;
+  // Große Ansicht: alle Fotos der Person mit Bild, blättern mit den Pfeilen.
+  const openAt = (promi, el) => {
+    const shown = photos.filter((p) => p.state !== 'freistellen');
+    onOpenPhotos(shown, Math.max(0, shown.findIndex((p) => p.id === promi.id)), el, person.name);
+  };
   return (
     <li
       className={`grid gap-3 border-t border-line py-4 md:grid-cols-[240px_1fr] ${over ? 'bg-accent-tint' : ''}`}
@@ -89,7 +106,9 @@ function PersonRow({ person, photos, postNumbers, onAddPhotos, onUpdate, onRemov
         <button type="button" className="mt-1 justify-self-start text-[12px] text-ink-3 underline-offset-2 hover:text-tight hover:underline" onClick={() => onRemove(person.id)}>Person entfernen</button>
       </div>
       <ul className="flex gap-2 overflow-x-auto pb-1" aria-label={`Fotos von ${person.name}`}>
-        {photos.map((p) => <Photo key={p.id} promi={p} postNumber={postNumbers.get(p.usedInPost)} onRetry={onRetry} onRemove={onRemovePhoto} />)}
+        {photos.map((p, i) => (
+          <Photo key={p.id} promi={p} status={statusOf(p)} label={`${person.name}, Foto ${i + 1}`} onOpen={(el) => openAt(p, el)} onRetry={onRetry} onRemove={onRemovePhoto} />
+        ))}
         <li className="shrink-0">
           <button type="button" className="flex h-[112px] w-[76px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-[12px] text-ink-2 hover:border-ink hover:text-ink" onClick={() => picker.current?.click()}>
             <Plus size={18} strokeWidth={1.5} aria-hidden /> Fotos
@@ -101,9 +120,10 @@ function PersonRow({ person, photos, postNumbers, onAddPhotos, onUpdate, onRemov
   );
 }
 
-export default function Promis({ persons, promis, posts, stats, cutout, onAddPerson, onUpdatePerson, onRemovePerson, onAddPhotos, onRetry, onRemovePhoto, sectionRef }) {
+export default function Promis({ persons, promis, posts, stats, cutout, coverPromiId, onOpenPhotos, onAddPerson, onUpdatePerson, onRemovePerson, onAddPhotos, onRetry, onRemovePhoto, sectionRef }) {
   const [name, setName] = useState('');
   const postNumbers = new Map(posts.map((p) => [p.id, p.number]));
+  const statusOf = (p) => photoStatus(p, { coverPromiId, postNumbers });
   const visible = (p) => !p.removedAt && !p.rejectedAt;
 
   return (
@@ -134,7 +154,8 @@ export default function Promis({ persons, promis, posts, stats, cutout, onAddPer
               key={person.id}
               person={person}
               photos={promis.filter((p) => p.personId === person.id && visible(p))}
-              postNumbers={postNumbers}
+              statusOf={statusOf}
+              onOpenPhotos={(list, start, el, who) => onOpenPhotos(list, start, el, who, statusOf)}
               onAddPhotos={onAddPhotos}
               onUpdate={onUpdatePerson}
               onRemove={onRemovePerson}

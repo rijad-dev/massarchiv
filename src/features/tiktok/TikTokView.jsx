@@ -3,6 +3,7 @@
 // alle Folien in 1080 × 1920, verbraucht Farbe und Promi-Foto und lädt ein ZIP.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { PageHead } from '../../ui/parts.jsx';
 import Lightbox from '../../ui/Lightbox.jsx';
 import { useToast } from '../../app/toast.jsx';
@@ -229,10 +230,33 @@ export default function TikTokView() {
 
   const openSlide = async (spec, el) => {
     const src = await run(() => renderUrl(spec), 'tiktok-ansicht');
-    if (src) setViewer({ images: [{ src }], origin: el ? { el } : null });
+    if (src) setViewer({ images: [{ src }], start: 0, origin: el ? { el } : null, revoke: true });
+  };
+  // Promi-Fotos groß: blättern durch die Fotos einer Person, oben ihr Zustand.
+  const openPhotos = (list, start, el, who, statusOf) => {
+    const actions = (index) => {
+      const p = list[index];
+      if (!p) return null;
+      const s = statusOf(p);
+      const credit = p.source === 'wikimedia' && p.credit ? `Foto: ${p.credit.artist || 'unbekannt'}, ${p.credit.license}` : null;
+      return (
+        <span className="flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-[13px] text-ink">
+          {s.kind === 'benutzt' && <Check size={14} strokeWidth={2} aria-hidden />}
+          <span>{s.label}</span>
+          {credit && <span className="hidden text-ink-3 sm:inline">· {credit}</span>}
+        </span>
+      );
+    };
+    setViewer({
+      images: list.map((p, i) => ({ src: p.cutout ?? p.original, alt: `${who}, Foto ${i + 1}` })),
+      start,
+      origin: el ? { el } : null,
+      revoke: false,
+      actions,
+    });
   };
   const closeViewer = () => {
-    viewer?.images.forEach((i) => URL.revokeObjectURL(i.src));
+    if (viewer?.revoke) viewer.images.forEach((i) => URL.revokeObjectURL(i.src));
     setViewer(null);
   };
 
@@ -305,6 +329,8 @@ export default function TikTokView() {
           posts={data.posts}
           stats={data.stats}
           cutout={data.cutout}
+          coverPromiId={data.draft?.cover?.promi?.promiId ?? null}
+          onOpenPhotos={openPhotos}
           onAddPerson={addPerson}
           onUpdatePerson={updatePerson}
           onRemovePerson={removePerson}
@@ -314,7 +340,7 @@ export default function TikTokView() {
         />
       )}
       {data && <PostList posts={data.posts} persons={data.persons} onDownload={downloadPost} onDelete={deletePost} onImport={importPost} busyId={busyPost} />}
-      {viewer && <Lightbox images={viewer.images} startIndex={0} origin={viewer.origin} onClose={closeViewer} />}
+      {viewer && <Lightbox images={viewer.images} startIndex={viewer.start} origin={viewer.origin} onClose={closeViewer} renderActions={viewer.actions} />}
     </main>
   );
 }

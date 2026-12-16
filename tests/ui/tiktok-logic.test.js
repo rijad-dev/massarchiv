@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatPrice, slideFileNames, zipName, describePost, pasteTarget, cardHit, withLinkResult, SHOP_STYLE, isTransparent } from '../../src/features/tiktok/logic.js';
+import { formatPrice, slideFileNames, zipName, describePost, pasteTarget, cardHit, withLinkResult, SHOP_STYLE, isTransparent, photoStatus } from '../../src/features/tiktok/logic.js';
 import { cardSize, W, H } from '../../shared/tiktok/layout.js';
 
 const link = (n) => ({ input: `https://example.com/agent?id=${n}`, shop: 'taobao', itemId: String(1000000 + n), url: `https://item.taobao.com/item.htm?id=${1000000 + n}` });
@@ -108,5 +108,26 @@ describe('Echte Transparenz', () => {
   it('erkennt einen Freisteller an seinen durchsichtigen Pixeln', () => {
     expect(isTransparent(rgba([...new Array(600).fill(255), ...new Array(400).fill(0)]))).toBe(true);
     expect(isTransparent(rgba([...new Array(990).fill(255), ...new Array(10).fill(0)]))).toBe(true);
+  });
+});
+
+describe('Zustand eines Promi-Fotos', () => {
+  const posts = new Map([['p3', 3]]);
+  const promi = (over = {}) => ({ id: 'x', state: 'fertig', usedAt: null, usedInPost: null, ...over });
+
+  it('markiert ein benutztes Foto mit dem Post, auf dem es war', () => {
+    expect(photoStatus(promi({ usedAt: '2026-12-16T10:00:00Z', usedInPost: 'p3' }), { postNumbers: posts })).toEqual({ kind: 'benutzt', label: 'Benutzt in Post 3', short: 'Post 3' });
+    expect(photoStatus(promi({ usedAt: '2026-12-16T10:00:00Z', usedInPost: 'weg' }), { postNumbers: posts })).toEqual({ kind: 'benutzt', label: 'Benutzt', short: 'Benutzt' });
+  });
+
+  it('erkennt das Foto auf dem Cover des Entwurfs, vor allem anderen außer „benutzt“', () => {
+    expect(photoStatus(promi(), { coverPromiId: 'x', postNumbers: posts })).toEqual({ kind: 'cover', label: 'Auf dem Cover des Entwurfs', short: 'Cover' });
+    expect(photoStatus(promi({ usedAt: 'x', usedInPost: 'p3' }), { coverPromiId: 'x', postNumbers: posts }).kind).toBe('benutzt');
+  });
+
+  it('kennt frei, freistellen und Fehler', () => {
+    expect(photoStatus(promi(), { postNumbers: posts }).kind).toBe('frei');
+    expect(photoStatus(promi({ state: 'freistellen' }), { postNumbers: posts }).kind).toBe('freistellen');
+    expect(photoStatus(promi({ state: 'fehler' }), { postNumbers: posts }).kind).toBe('fehler');
   });
 });

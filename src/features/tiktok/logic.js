@@ -82,3 +82,16 @@ export function isTransparent(data, { below = 250, share = 0.005 } = {}) {
   for (let i = 3; i < data.length; i += 4) if (data[i] < below) clear++;
   return clear / pixels >= share;
 }
+
+// Zustand eines Promi-Fotos für Pool und große Ansicht. „Benutzt“ geht vor
+// allem anderen: Ein Foto, das auf einem fertigen Post war, kommt nie wieder.
+export function photoStatus(promi, { coverPromiId = null, postNumbers = new Map() } = {}) {
+  if (promi?.usedAt) {
+    const n = postNumbers.get(promi.usedInPost);
+    return n ? { kind: 'benutzt', label: `Benutzt in Post ${n}`, short: `Post ${n}` } : { kind: 'benutzt', label: 'Benutzt', short: 'Benutzt' };
+  }
+  if (promi?.state === 'freistellen') return { kind: 'freistellen', label: 'Wird freigestellt', short: 'Freistellen' };
+  if (promi?.state === 'fehler') return { kind: 'fehler', label: 'Freistellen fehlgeschlagen', short: 'Fehler' };
+  if (coverPromiId && promi?.id === coverPromiId) return { kind: 'cover', label: 'Auf dem Cover des Entwurfs', short: 'Cover' };
+  return { kind: 'frei', label: 'Frei', short: 'Frei' };
+}
