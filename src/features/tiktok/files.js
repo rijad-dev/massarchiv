@@ -1,10 +1,11 @@
 // Bilder für die TikTok-Seite vorbereiten und den fertigen Post als ZIP
-// ausgeben. PNG und WebP bleiben PNG, damit Transparenz (iPhone „Motiv
-// kopieren“) erhalten bleibt; JPEG wird höchstens verkleinert.
+// ausgeben. PNG und WebP mit echten durchsichtigen Stellen (iPhone „Motiv
+// kopieren“) bleiben PNG; alles andere wird JPEG und auf dem Server
+// freigestellt.
 
 import { zipStore } from '../../lib/zip.js';
 import { renderPng } from './render.js';
-import { slideFileNames, zipName, describePost } from './logic.js';
+import { slideFileNames, zipName, describePost, isTransparent } from './logic.js';
 
 export const HEIC_HINT = 'iPhone-Fotos im HEIC-Format kann der Browser nicht zeichnen. Bitte als JPEG schicken (iPhone: Einstellungen › Fotos › Auf Mac oder PC übertragen: Automatisch).';
 const MAX_EDGE = { jpeg: 2400, png: 2000 };
@@ -29,15 +30,23 @@ function asDataUrl(blob) {
   });
 }
 
+function hasRealAlpha(bitmap) {
+  const s = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+  const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * s)), Math.max(1, Math.round(bitmap.height * s)));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return isTransparent(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+}
+
 // Datei → Base64-Daten-URL in vernünftiger Größe.
 export async function readForUpload(file) {
   if (isHeic(file)) throw new Error(HEIC_HINT);
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Nur JPEG, PNG oder WebP.');
-  const png = file.type !== 'image/jpeg';
   const bitmap = await createImageBitmap(file);
   try {
+    const png = file.type !== 'image/jpeg' && hasRealAlpha(bitmap);
     const scale = Math.min(1, (png ? MAX_EDGE.png : MAX_EDGE.jpeg) / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size <= KEEP_AS_IS) return asDataUrl(file);
+    if (scale === 1 && file.size <= KEEP_AS_IS && (png || file.type === 'image/jpeg')) return asDataUrl(file);
     const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     return asDataUrl(await canvas.convertToBlob(png ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.92 }));

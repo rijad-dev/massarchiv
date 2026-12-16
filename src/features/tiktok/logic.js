@@ -71,3 +71,14 @@ export function withLinkResult(slide, result) {
   const placed = slide.card ? { x: slide.card.x, y: slide.card.y, angle: slide.card.angle } : {};
   return { ...slide, link: result.link, card: { ...result.card, ...placed } };
 }
+
+// Hat ein Bild wirklich durchsichtige Stellen (Freisteller)? Viele PNG haben
+// einen Alphakanal, der überall deckt; die müssen noch freigestellt werden.
+// data: RGBA-Pixel wie aus getImageData.
+export function isTransparent(data, { below = 250, share = 0.005 } = {}) {
+  const pixels = data.length / 4;
+  if (!pixels) return false;
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < below) clear++;
+  return clear / pixels >= share;
+}

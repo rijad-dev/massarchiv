@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatPrice, slideFileNames, zipName, describePost, pasteTarget, cardHit, withLinkResult, SHOP_STYLE } from '../../src/features/tiktok/logic.js';
+import { formatPrice, slideFileNames, zipName, describePost, pasteTarget, cardHit, withLinkResult, SHOP_STYLE, isTransparent } from '../../src/features/tiktok/logic.js';
 import { cardSize, W, H } from '../../shared/tiktok/layout.js';
 
 const link = (n) => ({ input: `https://example.com/agent?id=${n}`, shop: 'taobao', itemId: String(1000000 + n), url: `https://item.taobao.com/item.htm?id=${1000000 + n}` });
@@ -90,5 +90,23 @@ describe('Antwort auf einen Link übernehmen', () => {
   it('übernimmt Lage und Neigung der Antwort bei einer neuen Karte', () => {
     const next = withLinkResult({ id: 'b', image: null, link: null, card: null }, { link: link(1), card: { photo: null, price: null, title: '', source: 'hand', x: 0.06, y: 0.47, angle: 3 } });
     expect(next.card).toMatchObject({ x: 0.06, y: 0.47, angle: 3, source: 'hand' });
+  });
+});
+
+describe('Echte Transparenz', () => {
+  const rgba = (alphas) => {
+    const data = new Uint8ClampedArray(alphas.length * 4);
+    alphas.forEach((a, i) => { data[i * 4 + 3] = a; });
+    return data;
+  };
+
+  it('nennt ein PNG mit Alphakanal, aber ohne durchsichtige Pixel, undurchsichtig', () => {
+    expect(isTransparent(rgba(new Array(1000).fill(255)))).toBe(false);
+    expect(isTransparent(rgba([...new Array(999).fill(255), 254]))).toBe(false);
+  });
+
+  it('erkennt einen Freisteller an seinen durchsichtigen Pixeln', () => {
+    expect(isTransparent(rgba([...new Array(600).fill(255), ...new Array(400).fill(0)]))).toBe(true);
+    expect(isTransparent(rgba([...new Array(990).fill(255), ...new Array(10).fill(0)]))).toBe(true);
   });
 });
