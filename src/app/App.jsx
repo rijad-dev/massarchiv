@@ -20,6 +20,8 @@ import ProfileView from '../features/pages/ProfileView.jsx';
 import TrashView from '../features/pages/TrashView.jsx';
 import SettingsView from '../features/pages/SettingsView.jsx';
 import CalcView from '../features/calc/CalcView.jsx';
+import FloatingCalc from '../features/calc/FloatingCalc.jsx';
+import { useFloatingCalc } from '../features/calc/floating.js';
 import ChatPanel from '../features/pages/ChatPanel.jsx';
 import TikTokView from '../features/tiktok/TikTokView.jsx';
 
@@ -69,7 +71,8 @@ export class ErrorBoundary extends Component {
 }
 
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-const dialogOpen = () => Boolean(document.querySelector('[role="dialog"]'));
+// Der schwebende Rechner (data-floating) ist kein Dialog, der die App sperrt.
+const dialogOpen = () => Boolean(document.querySelector('[role="dialog"]:not([data-floating])'));
 const imageFiles = (list) => [...(list ?? [])].filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
 
 function Loading() {
@@ -104,6 +107,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
   // Offene Leinwand: { url, rect, key }. rect ist die Zeile, aus der sie wächst.
   const [canvas, setCanvas] = useState(null);
+  const floating = useFloatingCalc();
 
   const openAdd = useCallback((files = []) => setAddFiles(files), []);
   const openCanvas = useCallback((url, rect = null) => {
@@ -174,7 +178,7 @@ export default function App() {
   const counts = { wardrobe: wardrobe.length, wishlist: wishCount, sellers: sellers.length, haul: haulCount, newDrops: drops.filter((d) => !d.seenAt).length };
   // Nebenseiten im kleinen Menü; die Hauptbereiche stehen in der Leiste.
   const menuItems = [
-    { route: 'rechner', label: 'Rechner' },
+    { route: 'rechner', label: 'Rechner', action: { label: floating.open ? 'Rechner-Fenster schließen' : 'Rechner als Fenster öffnen', pressed: floating.open, onClick: floating.toggle } },
     { route: 'tiktok', label: 'TikTok' },
     { route: 'steckbrief', label: 'Steckbrief' },
     { route: 'papierkorb', label: 'Papierkorb', count: trash.length },
@@ -213,6 +217,7 @@ export default function App() {
         {chatOpen && <ChatPanel key="chat" onClose={() => setChatOpen(false)} />}
         {canvas && <BrowserCanvas key={canvas.key} target={canvas} onClose={closeCanvas} onPage={rememberName} renderStar={renderStar} />}
       </AnimatePresence>
+      <FloatingCalc onOpenPage={() => navigate('rechner')} />
     </>
   );
 }
