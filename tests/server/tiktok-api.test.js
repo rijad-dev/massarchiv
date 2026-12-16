@@ -418,6 +418,20 @@ describe('Wikimedia als Ersatz', () => {
     expect(next.cover.promi.state).toBe('fertig');
   });
 
+  it('fragt Wikimedia erneut, wenn die gemerkte Liste leer war', async () => {
+    await start();
+    let lists = 0;
+    wm.listCandidates = async () => (++lists === 1 ? [] : [cand(1), cand(2)]);
+    await person('Person A');
+    await person('Unbekannt');
+    const draft = await draftReady();
+    expect(draft.cover.promi.state).toBe('fehler');
+    await req('POST', '/api/tiktok/draft/reroll', { what: 'promi' });
+    await service.idle();
+    expect((await overview()).draft.cover.promi.state).toBe('fertig');
+    expect(lists).toBe(2);
+  });
+
   it('verwirft Freisteller, die breiter als hoch sind', async () => {
     await start();
     engine.size = { w: 1000, h: 500 };

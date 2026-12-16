@@ -39,7 +39,7 @@ const wikidata = (u) => {
   return undefined;
 };
 
-const file = (pageid, title, { w = 2000, h = 3000, mime = 'image/jpeg', license = 'CC BY-SA 4.0', host = 'upload.wikimedia.org' } = {}) => ({
+const file = (pageid, title, { w = 2000, h = 3000, mime = 'image/jpeg', license = 'CC BY-SA 4.0', host = 'upload.wikimedia.org', thumbHost = host } = {}) => ({
   pageid,
   title,
   imageinfo: [{
@@ -48,7 +48,7 @@ const file = (pageid, title, { w = 2000, h = 3000, mime = 'image/jpeg', license 
     width: w,
     height: h,
     mime,
-    thumburl: `https://${host}/wikipedia/commons/thumb/a/ab/${pageid}.jpg/1280px-${pageid}.jpg`,
+    thumburl: `https://${thumbHost}/wikipedia/commons/thumb/a/ab/${pageid}.jpg/1280px-${pageid}.jpg`,
     thumbwidth: Math.min(w, 1280),
     thumbheight: Math.round((h * Math.min(w, 1280)) / w),
     extmetadata: {
@@ -177,5 +177,40 @@ describe('Urheber aus HTML', () => {
     expect(stripHtml('<a href="x">Fotograf &amp; Co</a>\n <span>2019</span>')).toBe('Fotograf & Co 2019');
     expect(stripHtml('x'.repeat(500)).length).toBe(200);
     expect(stripHtml(null)).toBe('');
+  });
+});
+
+describe('Commons wie es heute aussieht', () => {
+  it('nimmt Vorschaubilder von thumb.wikimedia.org und lädt sie auch', async () => {
+    const pages = Array.from({ length: 10 }, (_, i) => file(100 + i, `File:Person D ${i}.jpg`, { thumbHost: 'thumb.wikimedia.org' }));
+    const { impl } = fakeFetch([(u) => (u.hostname === 'commons.wikimedia.org' ? { query: { pages } } : undefined)]);
+    const list = await createWikimedia({ fetchImpl: impl, random: () => 0 }).listCandidates('Person D');
+    expect(list).toHaveLength(10);
+    expect(new URL(list[0].thumb).hostname).toBe('thumb.wikimedia.org');
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+    const wm = createWikimedia({ fetchImpl: async () => new Response(jpeg, { status: 200 }) });
+    expect((await wm.download({ thumb: 'https://thumb.wikimedia.org/x/1280px-a.jpg' })).type).toBe('jpg');
+  });
+
+  it('steigt durch Sammelkategorien wie „by year“ ab und lässt fremde Kategorien und Wandbilder weg', async () => {
+    const { impl, calls } = fakeFetch([(u) => {
+      if (u.hostname !== 'commons.wikimedia.org') return undefined;
+      if (u.searchParams.get('list') === 'categorymembers') {
+        const t = u.searchParams.get('cmtitle');
+        if (t === 'Category:Person C') return { query: { categorymembers: [{ title: 'Category:Person C by year' }, { title: 'Category:Some Film' }] } };
+        if (t === 'Category:Person C by year') return { query: { categorymembers: [{ title: 'Category:Person C in 2019' }, { title: 'Category:Person C in 2021' }] } };
+        return { query: { categorymembers: [] } };
+      }
+      const cat = u.searchParams.get('gcmtitle');
+      if (cat === 'Category:Person C') return { query: { pages: [file(20, 'File:Person C mural in Santiago.jpg')] } };
+      if (cat === 'Category:Person C in 2019') return { query: { pages: [file(21, 'File:Person C 2019.jpg')] } };
+      if (cat === 'Category:Person C in 2021') return { query: { pages: [file(22, 'File:Person C 2021.jpg', { thumbHost: 'thumb.wikimedia.org' })] } };
+      return { query: { pages: [] } };
+    }]);
+    const list = await createWikimedia({ fetchImpl: impl, random: () => 0 }).listCandidates('Person C');
+    expect(list.map((c) => c.pageid).sort()).toEqual([21, 22]);
+    const asked = calls.map((c) => new URL(c.url).searchParams.get('gcmtitle') ?? new URL(c.url).searchParams.get('cmtitle'));
+    expect(asked).not.toContain('Category:Some Film');
+    expect(calls.length).toBeLessThanOrEqual(10);
   });
 });

@@ -236,7 +236,8 @@ export function createTiktokService({
     if (!status?.available) throw new Error(status?.reason ?? 'Freistellen ist nicht eingerichtet.');
     const fresh = (await get('persons', person.id)) ?? person;
     let candidates = fresh.wikimedia?.candidates;
-    if (!Array.isArray(candidates) || Date.now() - time(fresh.wikimedia?.candidatesAt) > CANDIDATES_TTL_MS) {
+    // Eine leere Liste gilt nicht als gemerkt: Commons kann inzwischen Fotos haben.
+    if (!Array.isArray(candidates) || !candidates.length || Date.now() - time(fresh.wikimedia?.candidatesAt) > CANDIDATES_TTL_MS) {
       candidates = await wikimedia.listCandidates(fresh.wikimedia.category);
       await locked(async () => {
         const p = await get('persons', person.id);

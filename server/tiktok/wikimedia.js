@@ -3,11 +3,12 @@
 //
 // 1. Person über Wikidata finden: erster Treffer, der ein Mensch ist (P31 = Q5),
 //    mit seiner Commons-Kategorie (P373 oder Sitelink).
-// 2. Fotos der Kategorie (bei zu wenigen eine Ebene Unterkategorien): nur
+// 2. Fotos der Kategorie, bei zu wenigen auch aus Unterkategorien mit dem
+//    Namen der Person (Sammelkategorien wie „… by year“ eine Ebene tiefer): nur
 //    JPEG/PNG im Hochformat, groß genug, mit freier Lizenz (CC0, Public Domain,
 //    CC BY, CC BY-SA), ohne Unterschriften, Wachsfiguren, Gemälde und Ähnliches.
-// 3. Laden nur von upload.wikimedia.org in der Standardbreite 1280 px; andere
-//    Breiten lehnt Wikimedia mit 429 ab.
+// 3. Laden nur von upload.wikimedia.org oder thumb.wikimedia.org (Vorschauen)
+//    in der Standardbreite 1280 px; andere Breiten lehnt Wikimedia mit 429 ab.
 //
 // Feste Ziele, keine Weiterleitungen, 10 s, Antworten höchstens 2 MB. Der
 // User-Agent nennt keine Person, keine Mail und kein Projekt.
@@ -27,7 +28,10 @@ const MAX_SUBCATS = 3;
 const MAX_CANDIDATES = 300;
 const MIMES = new Set(['image/jpeg', 'image/png']);
 const LICENSE_OK = /^(cc0|cc-zero|public domain|pd\b|pd-|cc[- ]by(-sa)?[- ]\d)/i;
-const FILE_SKIP = /signature|autograph|unterschrift|wax|statue|sculpture|\bbust\b|painting|drawing|caricature|grave|tomb|poster|stamp|logo/i;
+const FILE_SKIP = /signature|autograph|unterschrift|wax|statue|sculpture|\bbust\b|painting|drawing|caricature|cartoon|illustration|mural|graffiti|grave|tomb|poster|stamp|logo/i;
+const IMAGE_HOSTS = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org']);
+const CONTAINER = /\sby\s/i;
+const MAX_CONTAINERS = 2;
 const SUBCAT_SKIP = /signature|autograph|wax|statue|sculpture|\bbust\b|painting|drawing|caricature|cartoon|grave|tomb|poster|stamp|coin|logo|mural|graffiti|\bmaps?\b|house|family|award|\b(films|albums|songs|works|books|videos|audio)\b/i;
 
 export class WikimediaError extends Error {
@@ -59,10 +63,10 @@ function shuffle(list, random) {
   return out;
 }
 
-function isUploadUrl(url) {
+function isImageUrl(url) {
   try {
     const u = new URL(String(url ?? ''));
-    return u.protocol === 'https:' && u.hostname === 'upload.wikimedia.org' && !u.port && !u.username && !u.password;
+    return u.protocol === 'https:' && IMAGE_HOSTS.has(u.hostname) && !u.port && !u.username && !u.password;
   } catch {
     return false;
   }
@@ -79,7 +83,7 @@ function toCandidate(page) {
   const title = String(page.title ?? '');
   if (FILE_SKIP.test(title)) return null;
   const thumb = info.thumburl || info.url;
-  if (!isUploadUrl(thumb)) return null;
+  if (!isImageUrl(thumb)) return null;
   return {
     pageid: Number(page.pageid),
     title,
@@ -157,11 +161,24 @@ export function createWikimedia({ fetchImpl = fetch, random = Math.random } = {}
     };
     const list = add([], await filesOf(category));
     if (list.length < ENOUGH) {
-      const subs = await getJson(COMMONS, { action: 'query', list: 'categorymembers', cmtitle: `Category:${category}`, cmtype: 'subcat', cmlimit: '50' });
-      const titles = (subs?.query?.categorymembers ?? [])
-        .map((s) => s?.title)
-        .filter((t) => typeof t === 'string' && t.startsWith('Category:') && !SUBCAT_SKIP.test(t));
-      for (const t of shuffle(titles, random).slice(0, MAX_SUBCATS)) add(list, await filesOf(t.slice(9)));
+      // Nur Unterkategorien mit dem Namen der Person (keine Filme, Alben oder
+      // Ähnliches); Sammelkategorien („… by year“) eine Ebene tiefer, neuere
+      // Jahre zuerst.
+      const own = (t) => t.toLowerCase().includes(String(category).toLowerCase());
+      const subcats = async (cat) => {
+        const subs = await getJson(COMMONS, { action: 'query', list: 'categorymembers', cmtitle: `Category:${cat}`, cmtype: 'subcat', cmlimit: '50' });
+        return (subs?.query?.categorymembers ?? [])
+          .map((x) => x?.title)
+          .filter((t) => typeof t === 'string' && t.startsWith('Category:') && !SUBCAT_SKIP.test(t) && own(t));
+      };
+      const first = await subcats(category);
+      const leaves = first.filter((t) => !CONTAINER.test(t));
+      for (const c of first.filter((t) => CONTAINER.test(t)).slice(0, MAX_CONTAINERS)) {
+        leaves.push(...(await subcats(c.slice(9))).filter((t) => !CONTAINER.test(t)));
+      }
+      const year = (t) => Number(t.match(/\b(19|20)\d{2}\b/)?.[0] ?? 0);
+      const ordered = [...shuffle(leaves.filter((t) => year(t) >= 2010), random), ...shuffle(leaves.filter((t) => year(t) < 2010), random)];
+      for (const t of ordered.slice(0, MAX_SUBCATS)) add(list, await filesOf(t.slice(9)));
     }
     return list.slice(0, MAX_CANDIDATES);
   }
@@ -175,7 +192,7 @@ export function createWikimedia({ fetchImpl = fetch, random = Math.random } = {}
   }
 
   async function download(candidate) {
-    if (!isUploadUrl(candidate?.thumb)) throw new WikimediaError('Fotos kommen nur von upload.wikimedia.org.', 400);
+    if (!isImageUrl(candidate?.thumb)) throw new WikimediaError('Fotos kommen nur von upload.wikimedia.org oder thumb.wikimedia.org.', 400);
     return fetchImage(candidate.thumb, { fetchImpl });
   }
 
