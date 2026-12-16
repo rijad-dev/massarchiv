@@ -190,7 +190,7 @@ export default function App() {
           {route === 'garderobe' && <WardrobeView onAdd={() => openAdd([])} />}
           {route === 'wunschliste' && <WishlistView onAdd={() => openAdd([])} onAdded={onAdded} onNavigate={navigate} onOpenAlbum={openCanvas} />}
           {route === 'seller' && <SellerView onOpen={openSeller} onOpenAlbum={openCanvas} />}
-          {route === 'haul' && <HaulView onNavigate={navigate} />}
+          {route === 'haul' && <HaulView onNavigate={navigate} onAdded={onAdded} onOpenAlbum={openCanvas} />}
           {route === 'rechner' && <CalcView />}
           {route === 'tiktok' && <TikTokView />}
           {route === 'steckbrief' && <ProfileView />}

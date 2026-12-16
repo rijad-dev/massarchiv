@@ -1,6 +1,6 @@
-// Eine Zeile im Haul: Bild (öffnet die Bildansicht), Name, Größe, Gewicht
-// (leer = Schätzung nach Kategorie), Preis mit Quelle, Preis holen,
-// entfernen. Eingaben speichern beim Verlassen des Feldes.
+// Eine Zeile im Haul: Bild (öffnet die Bildansicht), Name (öffnet das
+// Produkt), Größe, Gewicht (leer = Schätzung nach Kategorie), Preis mit
+// Quelle, Preis holen, entfernen. Eingaben speichern beim Verlassen des Feldes.
 
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
@@ -28,7 +28,7 @@ function parseNumber(text) {
   return Number.isFinite(n) ? n : NaN;
 }
 
-export default function HaulRow({ entry, busy, onSave, onFetchPrice, onRemove, onOpenImages }) {
+export default function HaulRow({ entry, busy, selected = false, onOpen, onSave, onFetchPrice, onRemove, onOpenImages }) {
   const img = coverImage(entry);
   const weight = itemWeight(entry);
   const price = priceOf(entry);
@@ -81,16 +81,16 @@ export default function HaulRow({ entry, busy, onSave, onFetchPrice, onRemove, o
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0, marginTop: 0 }}
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 rounded-card bg-surface p-3 md:grid-cols-[72px_minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto]"
+      className={`grid grid-cols-[64px_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 rounded-card bg-surface p-3 transition-shadow duration-200 md:grid-cols-[72px_minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto] ${selected ? 'shadow-[0_0_0_1.5px_#0b0b0b]' : ''}`}
     >
       <button type="button" className="grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-surface md:self-center" onClick={(e) => onOpenImages(entry, e.currentTarget.querySelector('img'))} disabled={!img} aria-label={`Bilder von ${entry.name || 'diesem Teil'} öffnen`}>
         {img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-contain" /> : <GarmentPlaceholder garment={entry} compact />}
       </button>
 
-      <div className="min-w-0 md:self-center">
-        <div className="truncate text-[16px] leading-tight">{entry.name || entry.brand || 'Ohne Namen'}</div>
-        <div className="t-mono mt-1 truncate text-[12px] text-ink-3">{[entry.brand, entry.category].filter(Boolean).join(' · ')}</div>
-      </div>
+      <button type="button" className="group min-w-0 rounded-md text-left md:self-center" onClick={() => onOpen(entry)} aria-expanded={selected} aria-label={`${entry.name || entry.brand || 'Teil'} ansehen`}>
+        <span className="block truncate text-[16px] leading-tight decoration-[1.5px] underline-offset-4 group-hover:underline">{entry.name || entry.brand || 'Ohne Namen'}</span>
+        <span className="t-mono mt-1 block truncate text-[12px] text-ink-3">{[entry.brand, entry.category].filter(Boolean).join(' · ')}</span>
+      </button>
 
       <button type="button" className="btn btn-ghost btn-icon col-start-3 row-start-1 self-start md:col-start-auto md:row-start-auto md:self-center" onClick={() => onRemove(entry)} aria-label={`${entry.name || 'Teil'} aus dem Haul nehmen`}>
         <X size={16} strokeWidth={1.5} />
