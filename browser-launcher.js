@@ -57,18 +57,29 @@ export function isSafeExternalUrl(url) {
   }
 }
 
+// Name eines Profilordners im Browser („Default“, „Profile 1“). Beginnt mit
+// einem Buchstaben, damit daraus nie ein weiteres Argument („--…“) wird.
+export function isSafeProfileName(name) {
+  return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9 _-]{0,39}$/.test(name);
+}
+
 // Baut die Kommandozeile für einen Browser. Rein (keine I/O) und deshalb
 // vollständig unit-getestet.
 //   appWindow=true  → rahmenloses App-Fenster (nur Chromium-Familie), eigenes Profil
 //   appWindow=false → normaler Tab im laufenden Browser (externe Links)
-export function buildLaunchArgv({ exe, url, appWindow = false, profileDir = '' } = {}) {
+//   browserProfile  → statt des eigenen Profils ein Profil des Browsers selbst
+//                     (Chromium-Familie), für App-Fenster und Links gleich:
+//                     mit dessen Anmeldungen und Erweiterungen
+export function buildLaunchArgv({ exe, url, appWindow = false, profileDir = '', browserProfile = '' } = {}) {
   const target = String(url || '');
-  if (!appWindow) return [target];
-
   const family = browserFamily(exe);
+  const shared = family === 'chromium' && isSafeProfileName(browserProfile) ? `--profile-directory=${browserProfile}` : null;
+  if (!appWindow) return shared ? [shared, target] : [target];
+
   if (family === 'chromium') {
     const argv = [`--app=${target}`];
-    if (profileDir) argv.push(`--user-data-dir=${profileDir}`);
+    if (shared) argv.push(shared);
+    else if (profileDir) argv.push(`--user-data-dir=${profileDir}`);
     argv.push('--no-first-run', '--no-default-browser-check');
     return argv;
   }
@@ -242,6 +253,47 @@ export function detectBrowsers() {
   return found;
 }
 
+// --- Profile eines Browsers (nur Vorschläge fürs Dropdown) -----------------
+
+// Wo ein Chromium-Browser unter Windows seine Profile ablegt.
+const WINDOWS_USER_DATA = {
+  chrome: ['Google', 'Chrome', 'User Data'],
+  msedge: ['Microsoft', 'Edge', 'User Data'],
+  brave: ['BraveSoftware', 'Brave-Browser', 'User Data'],
+  vivaldi: ['Vivaldi', 'User Data'],
+};
+
+function userDataDir(exe, { platform, env }) {
+  if (platform !== 'win32' || !env.LOCALAPPDATA) return null;
+  const key = exeKey(exe);
+  const parts = key === 'chrome' && /chromium/i.test(String(exe)) ? ['Chromium', 'User Data'] : WINDOWS_USER_DATA[key];
+  return parts ? path.win32.join(env.LOCALAPPDATA, ...parts) : null;
+}
+
+// Liest die Profile aus „Local State“: Ordner, angezeigter Name und das zuletzt
+// benutzte. Best-Effort, wirft nie. Erkannt wird unter Windows.
+//   → { profiles: [{ dir, name }], lastUsed }
+export function detectBrowserProfiles(exe, deps = {}) {
+  const { platform = process.platform, env = process.env, readFileSync = fs.readFileSync } = deps;
+  const none = { profiles: [], lastUsed: null };
+  const dir = userDataDir(exe, { platform, env });
+  if (!dir) return none;
+  try {
+    const state = JSON.parse(readFileSync(path.win32.join(dir, 'Local State'), 'utf8'));
+    const cache = state?.profile?.info_cache;
+    if (!cache || typeof cache !== 'object') return none;
+    const number = (d) => (d === 'Default' ? 0 : Number(/^Profile (\d+)$/.exec(d)?.[1] ?? 1e6));
+    const profiles = Object.entries(cache)
+      .filter(([d]) => isSafeProfileName(d))
+      .map(([d, info]) => ({ dir: d, name: String(info?.name || d).slice(0, 80) }))
+      .sort((a, b) => number(a.dir) - number(b.dir) || a.dir.localeCompare(b.dir));
+    const last = state.profile.last_used;
+    return { profiles, lastUsed: profiles.some((p) => p.dir === last) ? last : null };
+  } catch {
+    return none;
+  }
+}
+
 // --- Starten ---------------------------------------------------------------
 
 function spawnDetached(command, argv) {
@@ -288,7 +340,8 @@ export function openUrl({ url, browser, appWindow = false, profileDir } = {}) {
   if (resolved.ok && resolved.exe) {
     try {
       const dir = appWindow ? (profileDir || defaultProfileDir(resolved.exe)) : '';
-      spawnDetached(resolved.exe, buildLaunchArgv({ exe: resolved.exe, url, appWindow, profileDir: dir }));
+      const browserProfile = isSafeProfileName(browser?.profile) ? browser.profile : '';
+      spawnDetached(resolved.exe, buildLaunchArgv({ exe: resolved.exe, url, appWindow, profileDir: dir, browserProfile }));
       return { ok: true, usedFallback: false, error: null, exe: resolved.exe };
     } catch (e) {
       return fallback(url, `Browser konnte nicht gestartet werden: ${e.message}`);

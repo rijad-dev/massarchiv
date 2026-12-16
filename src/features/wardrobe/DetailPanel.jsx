@@ -15,6 +15,7 @@ import CutoutButton from './CutoutButton.jsx';
 import { mergeServerChanges } from '../../app/merge.js';
 import Lightbox from '../../ui/Lightbox.jsx';
 import ImageStrip from '../../ui/ImageStrip.jsx';
+import ExternalLink from '../../ui/ExternalLink.jsx';
 import { fitBadge, leadMeasure, coverImage } from './garment.js';
 import { CATEGORIES } from '../../../shared/categories.js';
 import { normalizeChart } from '../../../shared/fit/chart.js';
@@ -240,7 +241,7 @@ export default function DetailPanel({ garment, onClose }) {
         <ul className="mt-3 flex flex-col gap-1.5">
           {(local.links ?? []).map((link) => (
             <li key={link} className="flex items-center justify-between gap-2 text-[14px]">
-              <a href={link} target="_blank" rel="noreferrer noopener" className="truncate text-accent underline-offset-4 hover:underline">{hostOf(link)}</a>
+              <ExternalLink href={link} className="truncate text-accent underline-offset-4 hover:underline">{hostOf(link)}</ExternalLink>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => update({ links: local.links.filter((l) => l !== link) })} aria-label="Link entfernen"><X size={14} strokeWidth={1.5} /></button>
             </li>
           ))}

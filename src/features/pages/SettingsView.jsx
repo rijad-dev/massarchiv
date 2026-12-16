@@ -2,7 +2,7 @@
 // Browser, Sicherung.
 // Der API-Key wird nur gesendet, nie wieder angezeigt.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { PageHead } from '../../ui/parts.jsx';
@@ -75,6 +75,26 @@ export default function SettingsView() {
       await saveSettings({ browser: { mode, path: mode === 'custom' ? browserPath.trim() : '' } });
       setBrowserPath(null);
       toast.show('Browser gespeichert');
+    } catch (e) {
+      toast.show(e.message, { tone: 'error' });
+    }
+  };
+
+  // Profile des eigenen Browsers (nur Chromium-Familie), neu nach jedem Wechsel.
+  const [profiles, setProfiles] = useState({ list: [], lastUsed: null });
+  const customPath = settings?.browser?.mode === 'custom' ? settings.browser.path : '';
+  useEffect(() => {
+    if (!customPath) return undefined;
+    let alive = true;
+    const done = (r) => { if (alive) setProfiles({ list: r?.profiles ?? [], lastUsed: r?.lastUsed ?? null }); };
+    api.get('/api/browser/profiles').then(done).catch(() => done(null));
+    return () => { alive = false; };
+  }, [customPath]);
+
+  const saveProfile = async (profile) => {
+    try {
+      await saveSettings({ browser: { profile } });
+      toast.show(profile ? 'Profil gespeichert' : 'Eigenes Profil gespeichert');
     } catch (e) {
       toast.show(e.message, { tone: 'error' });
     }
@@ -157,7 +177,7 @@ export default function SettingsView() {
           <ExtensionSection />
         </Section>
 
-        <Section title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser.">
+        <Section title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser. Mit einem Profil deines Browsers nutzt Maßarchiv dessen Anmeldungen und Erweiterungen, auch für doppel.fit.">
           <div className="flex flex-wrap gap-2">
             <button type="button" className={`btn ${settings?.browser?.mode !== 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('default')}>Systemstandard</button>
             <button type="button" className={`btn ${settings?.browser?.mode === 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('custom')} disabled={!browserPath.trim()}>Eigener Browser</button>
@@ -166,6 +186,18 @@ export default function SettingsView() {
             <span className="t-label text-ink-2">Pfad oder Befehl</span>
             <input className="input t-mono" value={browserPath} onChange={(e) => setBrowserPath(e.target.value)} placeholder="z. B. firefox oder C:\Programme\…\msedge.exe" />
           </label>
+          {settings?.browser?.mode === 'custom' && profiles.list.length > 0 && (
+            <label className="field mt-4">
+              <span className="t-label text-ink-2">Profil für App-Fenster und Links</span>
+              <select className="input" value={settings?.browser?.profile ?? ''} onChange={(e) => saveProfile(e.target.value)}>
+                <option value="">Eigenes Maßarchiv-Profil (ohne Anmeldungen)</option>
+                {profiles.list.map((p) => (
+                  <option key={p.dir} value={p.dir}>{p.name}{p.dir === profiles.lastUsed ? ' (zuletzt benutzt)' : ''}</option>
+                ))}
+              </select>
+              <span className="text-[13px] text-ink-3">Das App-Fenster wechselt beim nächsten Start über den Launcher, Links sofort.</span>
+            </label>
+          )}
         </Section>
 
         <Section title="Sicherung" text="Export als JSON (ohne API-Key). Beim Import wird vorher automatisch gesichert; bei einem Fehler ändert sich nichts.">

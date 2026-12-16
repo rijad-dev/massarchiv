@@ -7,6 +7,7 @@ import { useArchive } from './archive.jsx';
 import { wishStatus } from '../../shared/wishlist.js';
 import { inHaul } from '../../shared/haul.js';
 import { useSmoothScroll, scrollToTop } from './scroll.js';
+import { openExternal } from '../lib/external.js';
 import { Header, BottomBar, ProgressLine } from '../features/shell/Shell.jsx';
 import WardrobeView from '../features/wardrobe/WardrobeView.jsx';
 import WishlistView from '../features/wishlist/WishlistView.jsx';
@@ -111,7 +112,7 @@ export default function App() {
   }, []);
   const openSeller = useCallback((seller, rect) => {
     if (seller.kind === 'yupoo') openCanvas(seller.url, rect);
-    else window.open(seller.url, '_blank', 'noopener');
+    else openExternal(seller.url);
   }, [openCanvas]);
   const closeCanvas = useCallback(() => setCanvas(null), []);
   const [starBusy, setStarBusy] = useState(false);
