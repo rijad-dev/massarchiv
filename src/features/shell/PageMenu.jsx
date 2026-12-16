@@ -1,11 +1,12 @@
 // Kleines Menü für die Nebenseiten (Rechner, Steckbrief, Papierkorb, Einstellungen).
+// Ein Eintrag kann rechts eine eigene Aktion tragen (Rechner als Fenster).
 // Die Hauptbereiche stehen in der Leiste und hier nicht noch einmal. Ist eine
 // Nebenseite offen, zeigt der Knopf ihren Namen in Schwarz.
 // Tastatur: Pfeile, Pos1/Ende, Enter, Escape; Klick daneben schließt.
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, PictureInPicture2 } from 'lucide-react';
 
 export default function PageMenu({ items, route, onNavigate, up = false, className = '' }) {
   const [open, setOpen] = useState(false);
@@ -70,12 +71,12 @@ export default function PageMenu({ items, route, onNavigate, up = false, classNa
               {items.map((item) => {
                 const active = item.route === route;
                 return (
-                  <li key={item.route}>
+                  <li key={item.route} className="flex items-center gap-0.5">
                     <button
                       type="button"
                       aria-current={active ? 'page' : undefined}
                       onClick={() => choose(item.route)}
-                      className={`flex h-10 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-[15px] outline-offset-0 transition-colors ${active ? 'bg-ink text-white' : 'hover:bg-canvas focus-visible:bg-canvas'}`}
+                      className={`flex h-10 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-3 text-left text-[15px] outline-offset-0 transition-colors ${active ? 'bg-ink text-white' : 'hover:bg-canvas focus-visible:bg-canvas'}`}
                     >
                       <span>{item.label}</span>
                       <span className="flex items-center gap-2">
@@ -83,6 +84,18 @@ export default function PageMenu({ items, route, onNavigate, up = false, classNa
                         {active && <Check size={15} strokeWidth={1.75} />}
                       </span>
                     </button>
+                    {item.action && (
+                      <button
+                        type="button"
+                        aria-label={item.action.label}
+                        title={item.action.label}
+                        aria-pressed={item.action.pressed}
+                        onClick={() => { setOpen(false); item.action.onClick(); }}
+                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg outline-offset-0 transition-colors ${item.action.pressed ? 'bg-accent-tint text-accent' : 'text-ink-2 hover:bg-canvas hover:text-ink focus-visible:bg-canvas'}`}
+                      >
+                        <PictureInPicture2 size={17} strokeWidth={1.5} aria-hidden />
+                      </button>
+                    )}
                   </li>
                 );
               })}

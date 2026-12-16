@@ -1,14 +1,15 @@
 // Leiste der Leinwand: Schließen, Zurück, Vor, Neu laden, wo man gerade ist,
 // die Tabs Yupoo und doppel.fit, Suche im Seller, im eingestellten Browser
-// öffnen und der Stern.
+// öffnen, der schwebende Rechner und der Stern.
 
 import React, { useId, useState } from 'react';
 import { motion } from 'motion/react';
-import { X, ArrowLeft, ArrowRight, RotateCw, ArrowUpRight, Search, Star } from 'lucide-react';
+import { X, ArrowLeft, ArrowRight, RotateCw, ArrowUpRight, Search, Star, Calculator } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { formatCount } from '../../lib/format.js';
 import { openLabel } from '../../lib/external.js';
 import ExternalLink from '../../ui/ExternalLink.jsx';
+import { useFloatingCalc } from '../calc/floating.js';
 
 // „Titel | Album | seller | Supplier Product Catalog“ → „Titel“
 export function shortTitle(title) {
@@ -58,6 +59,24 @@ function SourceTabs({ tab, onTab, doppelEnabled, doppelCount }) {
   );
 }
 
+// Öffnet oder schließt den schwebenden Rechner über der Leinwand.
+function CalcToggle() {
+  const { open, toggle } = useFloatingCalc();
+  const label = open ? 'Rechner schließen' : 'Rechner öffnen';
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={open}
+      aria-label={label}
+      title={label}
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-[9px] transition-colors ${open ? 'bg-ink text-white' : 'text-ink hover:bg-[rgba(255,255,255,0.7)]'}`}
+    >
+      <Calculator size={17} strokeWidth={1.5} />
+    </button>
+  );
+}
+
 export default function BrowserBar({ meta, fallbackName, loading, canBack, canForward, onClose, onBack, onForward, onReload, onSearch, externalUrl, star, tab = 'yupoo', onTab = null, doppelEnabled = false, doppelCount = null }) {
   const [query, setQuery] = useState('');
   const { settings } = useArchive();
@@ -101,6 +120,7 @@ export default function BrowserBar({ meta, fallbackName, loading, canBack, canFo
             <ArrowUpRight size={18} strokeWidth={1.5} />
           </ExternalLink>
         )}
+        <CalcToggle />
         {star}
       </div>
       {loading && (

@@ -51,7 +51,7 @@ export default function WardrobeView({ onAdd }) {
   const selected = wardrobe.find((g) => g.id === focusId) ?? null;
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && selected && !document.querySelector('[role="dialog"]')) setFocusId(null); };
+    const onKey = (e) => { if (e.key === 'Escape' && selected && !document.querySelector('[role="dialog"]:not([data-floating])')) setFocusId(null); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [selected, setFocusId]);

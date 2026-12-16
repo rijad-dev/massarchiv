@@ -1,5 +1,6 @@
 // Umrechner Yuan → Euro oder Euro → Yuan zum wirksamen Kurs (derselbe wie im
-// Haul). Enter oder „In den Verlauf“ legt die Umrechnung mit Kurs ab.
+// Haul). Enter oder „In den Verlauf“ legt die Umrechnung mit Kurs ab. bare:
+// ohne Karte und Überschrift, für das schwebende Fenster.
 
 import React, { useId } from 'react';
 import { History } from 'lucide-react';
@@ -19,7 +20,7 @@ export function convert(direction, amount, rate) {
   return round2(side.convert(amount, rate.cnyPerEur));
 }
 
-export default function Converter({ direction, rate, value, onChange, onSave }) {
+export default function Converter({ direction, rate, value, onChange, onSave, bare = false, autoFocus = false }) {
   const side = SIDES[direction];
   const id = useId();
   const amount = parseAmount(value);
@@ -30,12 +31,14 @@ export default function Converter({ direction, rate, value, onChange, onSave }) 
   };
 
   return (
-    <section className="rounded-card bg-surface p-5" aria-labelledby={`${id}-t`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={`${id}-t`} className="t-h3">{side.title}</h2>
-        <span className="t-label text-ink-3">{side.tag}</span>
-      </div>
-      <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <section className={bare ? '' : 'rounded-card bg-surface p-5'} aria-labelledby={bare ? undefined : `${id}-t`} aria-label={bare ? side.title : undefined}>
+      {!bare && (
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id={`${id}-t`} className="t-h3">{side.title}</h2>
+          <span className="t-label text-ink-3">{side.tag}</span>
+        </div>
+      )}
+      <form className={`${bare ? '' : 'mt-4'} flex gap-2`} onSubmit={(e) => { e.preventDefault(); save(); }}>
         <label htmlFor={`${id}-in`} className="sr-only">{side.input}</label>
         <div className="relative min-w-0 flex-1">
           <span className="t-mono pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[17px] text-ink-3" aria-hidden>{side.symbol}</span>
@@ -48,6 +51,7 @@ export default function Converter({ direction, rate, value, onChange, onSave }) 
             spellCheck={false}
             placeholder="0"
             value={value}
+            autoFocus={autoFocus}
             onChange={(e) => onChange(e.target.value)}
           />
         </div>
