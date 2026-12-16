@@ -28,6 +28,8 @@ function jitterOf(seed) {
 const slotOf = (i, n) => (n <= 1 ? 0 : (i / (n - 1)) * 2 - 1);
 
 export default function SellerFolder({ seller, drops, origin, webKey, status, onOpenSeller, onOpenAlbum, onSeen, delay = 0 }) {
+  // wrapRef umfasst auch „Alle gesehen“ unter dem Ordner.
+  const wrapRef = useRef(null);
   const rootRef = useRef(null);
   const filesRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -93,7 +95,9 @@ export default function SellerFolder({ seller, drops, origin, webKey, status, on
     filesRef.current?.toggleAttribute('inert', !open);
   }, [open]);
 
-  // Esc und ein Klick daneben schließen den offenen Ordner.
+  // Esc und ein Klick daneben schließen den offenen Ordner. „Alle gesehen“
+  // zählt nicht als daneben: Sonst schlösse schon das Drücken den Ordner, der
+  // Knopf verschwände vor dem Klick und nichts würde als gesehen markiert.
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -102,7 +106,7 @@ export default function SellerFolder({ seller, drops, origin, webKey, status, on
       setOpen(false);
       rootRef.current?.querySelector('.sf-hit')?.focus();
     };
-    const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false); };
+    const onDown = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
     return () => {
@@ -127,7 +131,7 @@ export default function SellerFolder({ seller, drops, origin, webKey, status, on
     : `${seller.name} öffnen, noch keine neuen Drops`;
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div ref={wrapRef} className="flex flex-col items-center gap-2">
       <div ref={rootRef} className="sf" data-open={open || undefined} data-entered={entered || undefined} {...prefetch}>
         <div className="sf-stage">
           <div className="sf-tilt">
