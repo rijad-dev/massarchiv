@@ -30,6 +30,7 @@ import { setupRouter } from './routes/setup.js';
 import { wishlistRouter } from './routes/wishlist.js';
 import { createDropWatcher } from './drops/watcher.js';
 import { dropsRouter } from './routes/drops.js';
+import { loadPrivate } from './private.js';
 import express from 'express';
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
@@ -74,6 +75,9 @@ const appVersion = JSON.parse(fs.readFileSync(path.join(config.root, 'package.js
 const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir, cutout: cutoutEngine });
 const watcher = createDropWatcher({ store, yupoo });
 
+// Eigene Zusatzseiten aus private/ (gitignored), falls vorhanden.
+const extras = await loadPrivate(path.join(config.root, 'private'), { store, config, cutout: cutoutEngine });
+
 // Herkünfte, die die Leinwand einbetten dürfen: die App selbst und der Vite-Dev-Server.
 const appOrigins = () => [
   ...['localhost', '127.0.0.1', '[::1]'].map((h) => `http://${h}:${port}`),
@@ -97,6 +101,7 @@ const app = createApp({ config, store, getPort: () => port, extraRouters: [
   shippingRouter(),
   setupRouter({ checks: setupChecks, installer }),
   extRouter({ importer, store, root: config.root, version: appVersion }),
+  ...extras.map((x) => x.router),
   webInfo,
 ] });
 const { dailyBackup } = createBackups({ store, dir: config.backupsDir });
@@ -158,6 +163,7 @@ const server = app.listen(config.port, '127.0.0.1', () => {
   housekeeping();
   // Auslesen, das ein Neustart unterbrochen hat, dort fortsetzen, wo es stand.
   importer.resumeAll().catch((e) => console.error('Fortsetzen des Auslesens fehlgeschlagen:', e.message));
+  for (const x of extras) Promise.resolve(x.start?.()).catch((e) => console.error(`Zusatzseite ${x.name}:`, e.message));
   // Drops der Favoriten: alle 20 Minuten, die erste Prüfung kurz nach dem Start.
   watcher.start();
   setTimeout(() => watcher.checkStale().catch(() => {}), 15_000).unref();

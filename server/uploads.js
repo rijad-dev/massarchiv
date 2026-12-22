@@ -5,6 +5,7 @@
 // verschoben (Schutz vor Datenverlust, falls der Server einmal gegen eine
 // leere oder fremde Datenbank läuft). Frische Dateien (5 Minuten) bleiben
 // unangetastet, weil die referenzierende Zeile erst kurz nach dem Upload kommt.
+// Unterordner bleiben immer liegen, sie gehören eigenen Zusatzseiten (private/).
 
 import fs from 'node:fs';
 import path from 'node:path';

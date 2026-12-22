@@ -1,7 +1,7 @@
 // App-Rahmen: Routing per Hash, Hülle, Overlays. Screenshots lassen sich
 // überall einfügen (Strg+V) oder hineinziehen, „n“ öffnet „Neues Teil“.
 
-import React, { Component, useCallback, useEffect, useState } from 'react';
+import React, { Component, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useArchive } from './archive.jsx';
 import { wishStatus } from '../../shared/wishlist.js';
@@ -24,7 +24,10 @@ import FloatingCalc from '../features/calc/FloatingCalc.jsx';
 import { useFloatingCalc } from '../features/calc/floating.js';
 import ChatPanel from '../features/pages/ChatPanel.jsx';
 
-const ROUTES = ['garderobe', 'wunschliste', 'seller', 'haul', 'rechner', 'steckbrief', 'papierkorb', 'einstellungen'];
+// Eigene Zusatzseiten aus private/<name>/page.jsx (gitignored, fehlt sonst):
+// default = { route, label, View, ownsImages? }.
+const EXTRAS = Object.values(import.meta.glob('../../private/*/page.jsx', { eager: true })).map((m) => m.default);
+const ROUTES = ['garderobe', 'wunschliste', 'seller', 'haul', 'rechner', ...EXTRAS.map((x) => x.route), 'steckbrief', 'papierkorb', 'einstellungen'];
 // Alte Lesezeichen auf den Verlauf führen zur Wunschliste.
 const ALIASES = { verlauf: 'wunschliste' };
 const readRoute = () => {
@@ -99,6 +102,10 @@ export default function App() {
   useSmoothScroll();
   const { status, error, reload, wardrobe, history, trash, sellers, drops, highlight, saveSeller, starAlbum, unstarWish } = useArchive();
   const [route, navigate] = useHashRoute();
+  // Manche Zusatzseite nimmt eingefügte und abgelegte Bilder selbst entgegen.
+  const extra = EXTRAS.find((x) => x.route === route) ?? null;
+  const ownsImages = useRef(false);
+  useEffect(() => { ownsImages.current = Boolean(extra?.ownsImages); }, [extra]);
   const [addFiles, setAddFiles] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
   // Offene Leinwand: { url, rect, key }. rect ist die Zeile, aus der sie wächst.
@@ -145,13 +152,13 @@ export default function App() {
       }
     };
     const onPaste = (e) => {
-      if (typing() || dialogOpen()) return;
+      if (typing() || dialogOpen() || ownsImages.current) return;
       const files = imageFiles(e.clipboardData?.files);
       if (files.length) { e.preventDefault(); openAdd(files); }
     };
     const onDragOver = (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); };
     const onDrop = (e) => {
-      if (dialogOpen()) return;
+      if (dialogOpen() || ownsImages.current) return;
       const files = imageFiles(e.dataTransfer?.files);
       if (files.length) { e.preventDefault(); openAdd(files); }
     };
@@ -175,6 +182,7 @@ export default function App() {
   // Nebenseiten im kleinen Menü; die Hauptbereiche stehen in der Leiste.
   const menuItems = [
     { route: 'rechner', label: 'Rechner', action: { label: floating.open ? 'Rechner-Fenster schließen' : 'Rechner als Fenster öffnen', pressed: floating.open, onClick: floating.toggle } },
+    ...EXTRAS.map((x) => ({ route: x.route, label: x.label })),
     { route: 'steckbrief', label: 'Steckbrief' },
     { route: 'papierkorb', label: 'Papierkorb', count: trash.length },
     { route: 'einstellungen', label: 'Einstellungen' },
@@ -191,6 +199,7 @@ export default function App() {
           {route === 'seller' && <SellerView onOpen={openSeller} onOpenAlbum={openCanvas} />}
           {route === 'haul' && <HaulView onNavigate={navigate} onAdded={onAdded} onOpenAlbum={openCanvas} />}
           {route === 'rechner' && <CalcView />}
+          {extra && <extra.View />}
           {route === 'steckbrief' && <ProfileView />}
           {route === 'papierkorb' && <TrashView />}
           {route === 'einstellungen' && <SettingsView />}

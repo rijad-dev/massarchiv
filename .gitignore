@@ -17,6 +17,7 @@ backups/
 cache/
 dev-data/
 *.local.*
+private/
 .superpowers/
 
 # Sonstiges

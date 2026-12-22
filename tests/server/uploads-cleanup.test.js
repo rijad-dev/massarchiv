@@ -32,3 +32,16 @@ describe('Aufräumen verwaister Uploads', () => {
     expect(fs.readdirSync(path.join(tmp, 'trash'))).toHaveLength(1);
   });
 });
+
+describe('Aufräumen und Unterordner', () => {
+  it('lässt Unterordner von uploads/ in Ruhe', async () => {
+    const dir = path.join(tmp, 'uploads');
+    const file = path.join(dir, 'eigenes', 'bild.jpg');
+    const old = Date.now() / 1000 - 3 * 24 * 3600;
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, 'x');
+    for (const f of [file, path.dirname(file)]) fs.utimesSync(f, old, old);
+    await createUploads({ uploadsDir: dir, trashDir: path.join(tmp, 'trash'), store }).cleanupOrphans();
+    expect(fs.existsSync(file)).toBe(true);
+  });
+});

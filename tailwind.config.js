@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  content: ['./index.html', './src/**/*.{js,jsx}', './private/*/ui/**/*.{js,jsx}'],
   // Werden dynamisch zusammengesetzt (`fit-${gruppe}`) und sonst beim Build entfernt.
   safelist: ['fit-passt', 'fit-eng', 'fit-weit', 'fit-offen'],
   theme: {

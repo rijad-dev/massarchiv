@@ -225,6 +225,31 @@ export async function openStore(dbPath) {
       return { deleted: r.changes || 0 };
     },
 
+    // Eigene Tabellen für Zusatzseiten (server/private.js), je (id, data) als JSON.
+    docs(tables) {
+      for (const t of tables) if (!/^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(t)) throw new Error(`Ungültige Tabelle: ${t}`);
+      const ready = db.exec(tables.map((t) => `CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY, data TEXT);`).join('\n'));
+      ready.catch(() => {});
+      const use = async (t) => {
+        if (!tables.includes(t)) throw new Error(`Unbekannte Tabelle: ${t}`);
+        await ready;
+        return t;
+      };
+      const write = async (t, item) => db.run(`INSERT OR REPLACE INTO ${await use(t)} (id, data) VALUES (?, ?)`, item.id, JSON.stringify(item));
+      return {
+        async all(t) { return parseRows(await db.all(`SELECT data FROM ${await use(t)}`), t); },
+        async get(t, id) { return parseOne(await db.get(`SELECT data FROM ${await use(t)} WHERE id = ?`, id)); },
+        async save(t, item) { await write(t, item); changed(); return item; },
+        async saveMany(list) {
+          await ready;
+          await tx(async () => { for (const { table, item } of list) await write(table, item); });
+          changed();
+          return list.map((x) => x.item);
+        },
+        async remove(t, id) { await db.run(`DELETE FROM ${await use(t)} WHERE id = ?`, id); changed(); return { id }; },
+      };
+    },
+
     async getMeta(key) {
       const row = await db.get('SELECT value FROM meta WHERE key = ?', key);
       return row ? row.value : null;
