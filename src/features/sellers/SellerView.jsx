@@ -4,7 +4,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Search, X, Star } from 'lucide-react';
+import { Search, X, Star, Share2 } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { PageHead } from '../../ui/parts.jsx';
@@ -13,6 +13,7 @@ import { useViewFilters } from '../wardrobe/FilterBar.jsx';
 import SellerRow from './SellerRow.jsx';
 import AddSellers from './AddSellers.jsx';
 import Hotbar from './Hotbar.jsx';
+import ShareWindow from '../share/ShareWindow.jsx';
 import { filterSellers, tagCounts, favoriteCount, MAX_FAVORITES } from '../../../shared/sellers.js';
 
 const DEFAULTS = { query: '', tag: '', sort: 'name', onlyFavorites: false };
@@ -26,6 +27,7 @@ export default function SellerView({ onOpen, onOpenAlbum }) {
   const toast = useToast();
   const [filters, setFilters] = useViewFilters('seller', DEFAULTS);
   const [adding, setAdding] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value }));
 
   const tags = useMemo(() => tagCounts(sellers), [sellers]);
@@ -52,7 +54,10 @@ export default function SellerView({ onOpen, onOpenAlbum }) {
   return (
     <main className="mx-auto max-w-[1680px] px-4 pb-28 pt-[var(--page-top)]">
       <PageHead title="Seller" text="Deine Yupoo-Seiten an einem Ort. Ein Klick öffnet sie hier in Maßarchiv, der Stern im Album legt ein Teil auf die Wunschliste.">
-        <button type="button" className="btn btn-accent" onClick={() => setAdding(true)}>Seller hinzufügen</button>
+        <div className="flex flex-wrap gap-2">
+          {sellers.length > 0 && <button type="button" className="btn" onClick={() => setSharing(true)}><Share2 size={15} strokeWidth={1.5} aria-hidden /> Liste teilen</button>}
+          <button type="button" className="btn btn-accent" onClick={() => setAdding(true)}>Seller hinzufügen</button>
+        </div>
       </PageHead>
 
       <Hotbar sellers={sellers} drops={drops} onOpenSeller={(seller, rect) => open(seller, rect)} onOpenAlbum={onOpenAlbum} onSeen={markDropsSeen} onCheck={() => checkDrops({ force: true })} />
@@ -102,6 +107,7 @@ export default function SellerView({ onOpen, onOpenAlbum }) {
         </>
       )}
       <AnimatePresence>{adding && <AddSellers key="add-sellers" onClose={() => setAdding(false)} />}</AnimatePresence>
+      <AnimatePresence>{sharing && <ShareWindow key="share" kind="seller" entries={filterSellers(sellers)} onClose={() => setSharing(false)} />}</AnimatePresence>
     </main>
   );
 }

@@ -8,6 +8,8 @@ import { parseYupooUrl } from './yupoo.js';
 import { MAX_WEIGHT_G } from './haul.js';
 import { AGENT_IDS } from './agents.js';
 import { MAX_FORMATTED_EXPR } from './calc.js';
+import { AFF_CODE } from './affiliate.js';
+import { MAX_SHARE_NOTE } from './share.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -235,6 +237,7 @@ export function validateHistoryEntry(h) {
   optStr(h, 'name', 200, errors, 'Produktname');
   optStr(h, 'material', 500, errors, 'Material');
   optStr(h, 'productNote', 4000, errors, 'Notiz');
+  optStr(h, 'shareNote', MAX_SHARE_NOTE, errors, 'Info zum Teilen');
   if (h.status !== undefined && h.status !== null && !WISH_STATUS.includes(h.status)) errors.push('Unbekannter Status.');
   if (h.colors !== undefined && (!Array.isArray(h.colors) || h.colors.length > 8 || h.colors.some((c) => !/^#[0-9a-fA-F]{6}$/.test(String(c))))) {
     errors.push('Farben müssen Hex-Werte sein.');
@@ -283,6 +286,7 @@ export function validateSeller(s) {
   if (!isStr(s.name, 120) || !s.name.trim()) errors.push('Der Seller braucht einen Namen (höchstens 120 Zeichen).');
   optStr(s, 'host', 200, errors, 'Host');
   optStr(s, 'note', 1000, errors, 'Notiz');
+  optStr(s, 'shareNote', MAX_SHARE_NOTE, errors, 'Info zum Teilen');
   if (s.tags !== undefined && (!Array.isArray(s.tags) || s.tags.length > 12 || s.tags.some((t) => !isStr(t, 40)))) {
     errors.push('Höchstens 12 Schlagworte mit je höchstens 40 Zeichen.');
   }
@@ -336,5 +340,13 @@ export function validateAppSettings(s) {
     }
   }
   if (s.haul !== undefined) checkHaulSettings(s.haul, errors);
+  if (s.share !== undefined) {
+    if (!isObj(s.share)) errors.push('Teilen-Einstellung ist ungültig.');
+    else {
+      const { affCode, inviteUrl } = s.share;
+      if (affCode != null && affCode !== '' && !AFF_CODE.test(String(affCode))) errors.push('Der Affiliate-Code ist ungültig.');
+      if (inviteUrl != null && inviteUrl !== '' && !isHttpUrl(inviteUrl)) errors.push('Der Einladungslink muss eine http(s)-Adresse sein.');
+    }
+  }
   return { ok: errors.length === 0, errors };
 }

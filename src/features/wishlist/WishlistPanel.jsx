@@ -4,7 +4,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { X, Table2, Shirt, NotebookPen, Trash2, Undo2, Plus, ArrowLeftRight, ShoppingBag } from 'lucide-react';
+import { X, Table2, Shirt, NotebookPen, Trash2, Undo2, Plus, ArrowLeftRight, ShoppingBag, Link2, Share2 } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { useToast } from '../../app/toast.jsx';
 import { useAutosave } from '../../app/useAutosave.js';
@@ -31,6 +31,7 @@ import { useFxRate } from '../../lib/fx.js';
 import { openLabel } from '../../lib/external.js';
 import ExternalLink from '../../ui/ExternalLink.jsx';
 import { doppelUrl } from '../../../shared/doppel.js';
+import { useCopyLink } from '../share/useCopyLink.js';
 
 function Gallery({ entry, renderAction, renderCorner }) {
   const images = entry.images ?? [];
@@ -59,7 +60,7 @@ function Gallery({ entry, renderAction, renderCorner }) {
   );
 }
 
-export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, onNavigate, onOpenDoppel }) {
+export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, onNavigate, onOpenDoppel, onShare }) {
   const { wardrobe, profile, settings, saveHistory, deleteHistory, saveGarment, dismissWish, restoreWish, retryImport, readChart, toggleHaul } = useArchive();
   const aiReady = Boolean(settings?.llm?.provider);
   const toast = useToast();
@@ -73,6 +74,7 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newLink, setNewLink] = useState('');
   const { rate } = useFxRate();
+  const copyLink = useCopyLink(onNavigate);
   const doppelLink = doppelUrl(local.links);
   const hasDoppel = Boolean(doppelLink);
   const openText = openLabel(settings);
@@ -240,6 +242,8 @@ export default function WishlistPanel({ entry, onClose, onAdded, onOpenAlbum, on
               <button type="button" className={local.haul ? 'btn btn-dark' : 'btn'} aria-pressed={Boolean(local.haul)} onClick={() => toggleHaul(local, { size }).catch(() => {})}>
                 <ShoppingBag size={15} strokeWidth={1.5} aria-hidden /> {local.haul ? 'Im Haul' : 'In den Haul'}
               </button>
+              <button type="button" className="btn" onClick={() => copyLink(local)}><Link2 size={15} strokeWidth={1.5} aria-hidden /> Affiliate-Link kopieren</button>
+              {onShare && <button type="button" className="btn" onClick={() => onShare(local.id)}><Share2 size={15} strokeWidth={1.5} aria-hidden /> Als HTML teilen</button>}
             </div>
           )
         ) : (

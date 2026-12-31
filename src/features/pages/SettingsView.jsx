@@ -9,6 +9,7 @@ import { PageHead } from '../../ui/parts.jsx';
 import ModelPicker from '../../ui/ModelPicker.jsx';
 import SetupSection from './SetupSection.jsx';
 import ExtensionSection from './ExtensionSection.jsx';
+import AffiliateSection from './AffiliateSection.jsx';
 import { api } from '../../lib/api.js';
 import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
 
@@ -175,6 +176,10 @@ export default function SettingsView() {
 
         <Section title="Browser-Erweiterung" text="Für Taobao, KakoBuy und jeden anderen Shop: Ein Klick legt die offene Produktseite mit ihren Fotos auf die Wunschliste. Außerdem speichert sie jede Seite als Website oder als Text.">
           <ExtensionSection />
+        </Section>
+
+        <Section title="KakoBuy-Affiliate" text="Teilst du ein Teil der Wunschliste, baut Maßarchiv den KakoBuy-Link mit deinem Code. Ein fremder Code im eingefügten Link fällt dabei weg.">
+          <AffiliateSection />
         </Section>
 
         <Section title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser. Mit einem Profil deines Browsers nutzt Maßarchiv dessen Anmeldungen und Erweiterungen, auch für doppel.fit.">

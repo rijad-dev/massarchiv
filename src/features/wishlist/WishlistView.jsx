@@ -4,15 +4,18 @@
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ShoppingBag, Trash2 } from 'lucide-react';
+import { Link2, Share2, ShoppingBag, Trash2 } from 'lucide-react';
 import { useArchive } from '../../app/archive.jsx';
 import { PageHead } from '../../ui/parts.jsx';
 import FilterBar, { useViewFilters } from '../wardrobe/FilterBar.jsx';
 import GarmentCard from '../wardrobe/GarmentCard.jsx';
 import WishlistPanel from './WishlistPanel.jsx';
 import LinkPaste from './LinkPaste.jsx';
+import ShareWindow from '../share/ShareWindow.jsx';
+import { useCopyLink } from '../share/useCopyLink.js';
 import { useDoppelWindow } from '../doppel/useDoppelWindow.jsx';
 import { doppelUrl } from '../../../shared/doppel.js';
+import { bestShopLink } from '../../../shared/shops.js';
 import { openExternal } from '../../lib/external.js';
 import { applyFilters, facets, sanitizeFilters, basicFilters, categoryTabs } from '../../../shared/filter.js';
 import { CATEGORIES } from '../../../shared/categories.js';
@@ -73,6 +76,21 @@ function HaulAction({ entry, onToggle }) {
   );
 }
 
+// Kette in der Kartenecke: den eigenen KakoBuy-Affiliate-Link kopieren.
+function CopyLinkAction({ entry, onCopy }) {
+  return (
+    <button
+      type="button"
+      className="card-action"
+      aria-label={`Affiliate-Link kopieren: ${entry.name || entry.brand || 'Teil'}`}
+      title="Affiliate-Link kopieren"
+      onClick={(e) => { e.stopPropagation(); onCopy(entry); }}
+    >
+      <Link2 size={15} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
 // „d“ in der Kartenecke: das Teil auf doppel.fit ansehen, im eingestellten
 // Browser mit deiner Anmeldung dort; in der App geht es über das Panel. Mit
 // bekannter Bildanzahl wird es zur Pille „d 994“.
@@ -121,6 +139,9 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
   const [selectedId, setSelectedId] = useState(null);
   const { rate } = useFxRate();
   const [openDoppel, doppelWindow] = useDoppelWindow();
+  const copyLink = useCopyLink(onNavigate);
+  // null = zu, sonst die vorausgewählten IDs ('alle' = alle).
+  const [sharing, setSharing] = useState(null);
 
   // Live-Urteil für jede Karte (rechnet nur neu, wenn sich Daten ändern).
   const entries = useMemo(() => history.map((h) => {
@@ -169,6 +190,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
       >
         <div className="flex w-full flex-wrap items-start justify-end gap-2 md:w-auto">
           {!dismissedView && <LinkPaste onFound={(id) => setSelectedId(id)} onNavigate={onNavigate} />}
+          {!dismissedView && counts.wunsch > 0 && <button type="button" className="btn h-[46px]" onClick={() => setSharing('alle')}><Share2 size={15} strokeWidth={1.5} aria-hidden /> Teilen</button>}
           <ListSwitch value={filters.list} counts={counts} onChange={switchList} />
         </div>
       </PageHead>
@@ -206,6 +228,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
                     actions={h.id === selectedId ? null : (
                       <>
                         {!isImporting(h) && <DoppelAction entry={h} />}
+                        {!dismissedView && !isImporting(h) && bestShopLink(h.links) && <CopyLinkAction entry={h} onCopy={copyLink} />}
                         {!dismissedView && !isImporting(h) && <HaulAction entry={h} onToggle={haul} />}
                         <TrashAction entry={h} dismissedView={dismissedView} onTrash={trash} />
                       </>
@@ -225,6 +248,7 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
                   onOpenAlbum={onOpenAlbum}
                   onNavigate={onNavigate}
                   onOpenDoppel={openDoppel}
+                  onShare={(id) => setSharing([id])}
                 />
               )}
             </AnimatePresence>
@@ -232,6 +256,18 @@ export default function WishlistView({ onAdd, onAdded, onNavigate, onOpenAlbum }
         </>
       )}
       {doppelWindow}
+      <AnimatePresence>
+        {sharing && (
+          <ShareWindow
+            key="share"
+            kind="produkt"
+            entries={history.filter((h) => wishStatus(h) === 'wunsch' && !isImporting(h))}
+            initialIds={sharing === 'alle' ? null : sharing}
+            onClose={() => setSharing(null)}
+            onNavigate={onNavigate}
+          />
+        )}
+      </AnimatePresence>
     </main>
   );
 }
