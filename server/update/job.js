@@ -77,8 +77,15 @@ export function createJobFile(dir) {
     // Über eine Zwischendatei, damit niemand einen halben Stand liest.
     write(job) {
       const part = `${file}.part`;
-      fs.writeFileSync(part, JSON.stringify(job, null, 2));
-      fs.renameSync(part, file);
+      const text = JSON.stringify(job, null, 2);
+      fs.writeFileSync(part, text);
+      try {
+        fs.renameSync(part, file);
+      } catch {
+        // Windows verweigert das Umbenennen, solange jemand die Datei liest.
+        fs.writeFileSync(file, text);
+        fs.rmSync(part, { force: true });
+      }
     },
     // Läuft laut Datei etwas, dessen Prozess weg ist, wurde es unterbrochen.
     read() {

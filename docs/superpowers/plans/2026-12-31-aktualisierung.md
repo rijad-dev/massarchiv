@@ -28,23 +28,23 @@
 ### Task 1: Stand prüfen
 **Files:** Create `server/update/source.js`; Modify `server/setup/system.js` (`run` bekommt `cwd`, `env`); Test `tests/server/update-source.test.js`
 **Produces:** `createUpdateSource({ root, run, url })` → `{ status(), check(), git(args, opts), dirtyFiles() }`; Status `{ kind: 'git'|'zip', state: 'aktuell'|'neu'|'blockiert'|'zip', installed, latest, changes, count, blocker, zipUrl }`
-- [ ] Tests gegen echte Git-Ordner: neu, aktuell, voraus, geändert, nur Lock geändert, eigene Commits, ZIP, offline
-- [ ] Umsetzen, Tests grün, Commit
+- [x] Tests gegen echte Git-Ordner: neu, aktuell, voraus, geändert, nur Lock geändert, eigene Commits, ZIP, offline
+- [x] Umsetzen, Tests grün, Commit
 
 ### Task 2: Einspielen mit Rückweg
 **Files:** Create `server/update/apply.js`, `server/update/progress.js`, `scripts/update.js`; Test `tests/server/update-apply.test.js`
 **Produces:** `applyUpdate({ job, source, deps, report })`; `deps = { npmInstall, build, swapDist, restoreDist, dropOldDist, snapshotDb, restoreDb, dropSnapshot, startServer, waitHealthy }`; `createProgressServer({ port, getJob })` → `{ open(), close() }`
-- [ ] Tests: Erfolg, Pakete nur bei Bedarf, Fehler beim Bauen, Fehler beim Start, Datenbank-Rückweg
-- [ ] Umsetzen, Tests grün, Commit
+- [x] Tests: Erfolg, Pakete nur bei Bedarf, Fehler beim Bauen, Fehler beim Start, Datenbank-Rückweg
+- [x] Umsetzen, Tests grün, Commit
 
 ### Task 3: Server und Routen
 **Files:** Create `server/update/job.js`, `server/update/updater.js`, `server/routes/update.js`; Modify `server/index.js`, `.gitignore`, `eslint.config.js`; Test `tests/server/update-api.test.js`
 **Produces:** `GET /api/update/status`, `POST /api/update/check`, `POST /api/update/start` (202/409), `GET /api/update/job`
-- [ ] Tests: Ablauf, 409 bei Doppelstart und bei blockiert, toter Helfer, Helfer startet nicht
-- [ ] Umsetzen, Tests grün, Commit
+- [x] Tests: Ablauf, 409 bei Doppelstart und bei blockiert, toter Helfer, Helfer startet nicht
+- [x] Umsetzen, Tests grün, Commit
 
 ### Task 4: Einstellungen, Doku, echter Durchlauf
 **Files:** Create `src/features/pages/UpdateSection.jsx`; Modify `src/features/pages/SettingsView.jsx`, `README.md`
-- [ ] Abschnitt bauen, README ergänzen
-- [ ] Echter Durchlauf mit geklontem Ordner in Chromium: Erfolg und Rückweg
-- [ ] Lint, alle Tests, Build, Commit, Push, Pull Request #2 ergänzen
+- [x] Abschnitt bauen, README ergänzen
+- [x] Echter Durchlauf mit geklontem Ordner in Chromium: Erfolg und Rückweg
+- [x] Lint, alle Tests, Build, Commit, Push, Pull Request #2 ergänzen
