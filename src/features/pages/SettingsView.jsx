@@ -1,5 +1,5 @@
 // Einstellungen: KI-Anbieter zum Auslesen (umschaltbar), Abhängigkeiten,
-// Browser, Sicherung.
+// Browser, Sicherung, Aktualisierung.
 // Der API-Key wird nur gesendet, nie wieder angezeigt.
 
 import React, { useEffect, useState } from 'react';
@@ -9,6 +9,8 @@ import { PageHead } from '../../ui/parts.jsx';
 import ModelPicker from '../../ui/ModelPicker.jsx';
 import SetupSection from './SetupSection.jsx';
 import ExtensionSection from './ExtensionSection.jsx';
+import AffiliateSection from './AffiliateSection.jsx';
+import UpdateSection from './UpdateSection.jsx';
 import { api } from '../../lib/api.js';
 import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
 
@@ -177,6 +179,10 @@ export default function SettingsView() {
           <ExtensionSection />
         </Section>
 
+        <Section title="KakoBuy-Affiliate" text="Teilst du ein Teil der Wunschliste, baut Maßarchiv den KakoBuy-Link mit deinem Code. Ein fremder Code im eingefügten Link fällt dabei weg.">
+          <AffiliateSection />
+        </Section>
+
         <Section title="Browser" text="Für externe Links und das App-Fenster. Erlaubt sind nur bekannte Browser. Mit einem Profil deines Browsers nutzt Maßarchiv dessen Anmeldungen und Erweiterungen, auch für doppel.fit.">
           <div className="flex flex-wrap gap-2">
             <button type="button" className={`btn ${settings?.browser?.mode !== 'custom' ? 'btn-dark' : ''}`} onClick={() => saveBrowser('default')}>Systemstandard</button>
@@ -209,6 +215,10 @@ export default function SettingsView() {
             </label>
           </div>
           {importMsg && <p className="mt-3 text-[14px] text-ink-2">{importMsg}</p>}
+        </Section>
+
+        <Section title="Aktualisierung" text="Holt die neueste Version von GitHub, baut die Oberfläche neu und startet Maßarchiv neu. Garderobe, Fotos und Einstellungen bleiben; die Datenbank wird vorher gesichert. Klappt etwas nicht, kommt die vorherige Version zurück.">
+          <UpdateSection />
         </Section>
       </div>
     </main>

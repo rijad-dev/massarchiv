@@ -15,11 +15,11 @@ const MAX_OUTPUT = 1024 * 1024;
 
 // Programm starten, Ausgabe sammeln (gekappt), Zeilen auf Wunsch einzeln
 // melden. Wirft nur, wenn das Programm nicht startet (etwa ENOENT).
-export function run(cmd, args, { timeoutMs = 60_000, onLine } = {}) {
+export function run(cmd, args, { timeoutMs = 60_000, onLine, cwd, env } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(cmd, args, { windowsHide: true, shell: false });
+      child = spawn(cmd, args, { windowsHide: true, shell: false, cwd, env });
     } catch (error) {
       reject(error);
       return;

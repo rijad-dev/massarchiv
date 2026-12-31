@@ -90,3 +90,18 @@ export async function dominantColors(dataUrl, max = 3) {
     .slice(0, max)
     .map((b) => `#${hex(Math.round(b.r / b.n))}${hex(Math.round(b.g / b.n))}${hex(Math.round(b.bl / b.n))}`);
 }
+
+// Kleines Vorschaubild auf Weiß als Data-URL, zum Einbetten in geteilte Seiten.
+export async function thumbDataUrl(src, max = 560) {
+  if (!src) return null;
+  const img = await loadImage(src);
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.8);
+}

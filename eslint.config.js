@@ -4,7 +4,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
-  { ignores: ['dist/', 'node_modules/', 'uploads/', 'uploads-trash/', 'dev-data/', 'backups/', '.superpowers/', '.worktrees/', 'private/'] },
+  { ignores: ['dist/', 'dist-neu/', 'dist-alt/', 'node_modules/', 'uploads/', 'uploads-trash/', 'dev-data/', 'backups/', '.superpowers/', '.worktrees/', 'private/'] },
   js.configs.recommended,
   {
     files: ['src/**/*.{js,jsx}', 'tests/**/*.js'],
