@@ -79,6 +79,19 @@ npm start
 
 `npm start` baut das Frontend beim ersten Mal und startet den Server. Dann **http://localhost:4215** öffnen. Datenbank (`wardrobe.db`) und Foto-Ordner (`uploads/`) legt der erste Start an. Daten aus Version 1 übernimmt die App beim ersten Start automatisch; vorher sichert sie die Datenbank nach `backups/`.
 
+### Aktualisieren
+
+In den Einstellungen zeigt „Aktualisierung“, was es auf GitHub Neues gibt. „Jetzt aktualisieren“ sichert die Datenbank, holt den Stand des Hauptzweigs, installiert geänderte Pakete, baut die Oberfläche und startet Maßarchiv neu; die Seite lädt danach von selbst. Startet die neue Version nicht, kommt die alte samt Datenbank zurück. Eigene Änderungen am Code überschreibt Maßarchiv nie, sondern bricht vorher ab. Nötig ist Git und ein Ordner aus `git clone`; bei einem entpackten ZIP steht dort der Download-Link. Einzelheiten zum letzten Lauf stehen in `update.log`.
+
+Von Hand, etwa von einer Version ohne diesen Abschnitt: Maßarchiv beenden, dann
+
+```bash
+git pull
+npm install
+npm run build
+npm start
+```
+
 ### KI einrichten (optional)
 
 Ohne KI funktioniert alles: Tabellen tippst du ein oder fügst sie als Text ein. Mit KI liest die App Screenshots und gemerkte Alben aus (Marke, Name, Kategorie, Material, Größentabelle). In den Einstellungen wählst du den Anbieter (Ollama lokal, Anthropic, OpenAI oder Google Gemini) und das Modell aus einer Liste: live von deinem Konto, eingestuft von „Empfohlen“ bis „Unnötig teuer“, mit geschätzten Kosten pro Teil. Tabellen zu lesen ist keine schwere Aufgabe; ein kleines Modell reicht (Stand Dezember 2026: OpenAI `gpt-6-luna`, Gemini `gemini-3.5-flash-lite`). API-Keys speichert nur der lokale Server, der Browser bekommt sie maskiert zurück. „Verbindung testen“ prüft die Einstellung.
@@ -148,6 +161,7 @@ Express (server/, nur 127.0.0.1:4215)
    ├── cutout/: Freistellen über einen Python-Arbeiter (ONNX Runtime, CUDA oder CPU)
    ├── prices/: Weidian-Preise und EZB-Kurs (feste Ziele, keine Weiterleitungen)
    ├── setup/: Abhängigkeiten prüfen und installieren (winget, pip, Modell mit Prüfsumme, Ollama)
+   ├── update/: neueste Version von GitHub prüfen und einspielen (Helfer: scripts/update.js)
    └── drops/: neue Alben der Favoriten
 Leinwand-Server (server/web/, nur 127.0.0.1:4216, eigene Herkunft, nur lesend)
    └── yupoo/: Seller-Seiten, Fotos und Gestaltung abrufen, umschreiben und auf der Platte zwischenspeichern
@@ -172,7 +186,7 @@ Nur wenn du einen Cloud-Anbieter einrichtest, verlassen Daten den Rechner:
 - **Stern, Link und Erweiterung:** einmal pro Teil kleine Vorschauen aller Fotos mit Titel und Text, danach Tabellen- und Etikettfoto und, falls Marke oder Name fehlen, das Titelbild.
 - **Chat:** deine Fragen, die gelernten Komfortfenster und, falls ein Teil ausgewählt ist, dessen Name, Größe und Rückmeldung.
 
-Mit Ollama bleibt auch das lokal. Beim Teilen lädt Maßarchiv nichts hoch: Die HTML-Datei entsteht auf deinem Rechner, und du verschickst sie selbst. Öffnest du einen Seller oder prüft Maßarchiv die Drops deiner Favoriten, ruft dein Rechner Yupoo ab wie beim normalen Surfen; Yupoo sieht dabei deine IP-Adresse. Seller-Liste, Wunschliste, gespeicherte Fotos und der Yupoo-Cache bleiben lokal. „Preis holen“ und eingefügte Weidian-Links schicken nur die Artikelnummer an Weidian; die Fotos kommen vom Weidian-Bildserver. Kurzlinks verfolgt der Server nur über https und nie zu lokalen oder privaten Adressen. Die Erweiterung schickt nur auf Klick etwas, und nur an Maßarchiv auf deinem Rechner; die Fotos lädt dabei dein Browser. Den Wechselkurs lädt Maßarchiv bei der EZB, ohne Daten von dir mitzuschicken. doppel.fit lädt dein Browser wie bei einem normalen Besuch, eingebettet ohne Referrer; Maßarchiv selbst schickt doppel.fit nichts. Die Bildanzahl liest die Erweiterung aus der angezeigten Seite und schickt nur Shop, Artikelnummer und Anzahl an Maßarchiv auf deinem Rechner. Das Versand-Fenster zeigt die Seite des Agenten direkt in deinem Browser, wie ein normaler Besuch; Maßarchiv schickt dem Agenten nichts, Gewicht und Maße überträgst du selbst. Der Server prüft vorher nur, ob sich die festen Rechner-Adressen einbetten lassen. Der Installer lädt nur aus festen Quellen: winget, PyPI, das Modell von GitHub (mit Prüfsumme) und Ollama.
+Mit Ollama bleibt auch das lokal. Beim Teilen lädt Maßarchiv nichts hoch: Die HTML-Datei entsteht auf deinem Rechner, und du verschickst sie selbst. Öffnest du einen Seller oder prüft Maßarchiv die Drops deiner Favoriten, ruft dein Rechner Yupoo ab wie beim normalen Surfen; Yupoo sieht dabei deine IP-Adresse. Seller-Liste, Wunschliste, gespeicherte Fotos und der Yupoo-Cache bleiben lokal. „Preis holen“ und eingefügte Weidian-Links schicken nur die Artikelnummer an Weidian; die Fotos kommen vom Weidian-Bildserver. Kurzlinks verfolgt der Server nur über https und nie zu lokalen oder privaten Adressen. Die Erweiterung schickt nur auf Klick etwas, und nur an Maßarchiv auf deinem Rechner; die Fotos lädt dabei dein Browser. Ob es eine neue Version gibt, fragt Maßarchiv beim Öffnen der Einstellungen bei GitHub ab, ohne Daten von dir mitzuschicken. Den Wechselkurs lädt Maßarchiv bei der EZB, ohne Daten von dir mitzuschicken. doppel.fit lädt dein Browser wie bei einem normalen Besuch, eingebettet ohne Referrer; Maßarchiv selbst schickt doppel.fit nichts. Die Bildanzahl liest die Erweiterung aus der angezeigten Seite und schickt nur Shop, Artikelnummer und Anzahl an Maßarchiv auf deinem Rechner. Das Versand-Fenster zeigt die Seite des Agenten direkt in deinem Browser, wie ein normaler Besuch; Maßarchiv schickt dem Agenten nichts, Gewicht und Maße überträgst du selbst. Der Server prüft vorher nur, ob sich die festen Rechner-Adressen einbetten lassen. Der Installer lädt nur aus festen Quellen: winget, PyPI, das Modell von GitHub (mit Prüfsumme) und Ollama.
 
 ## Lizenz
 

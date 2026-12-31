@@ -1,5 +1,5 @@
 // Einstellungen: KI-Anbieter zum Auslesen (umschaltbar), Abhängigkeiten,
-// Browser, Sicherung.
+// Browser, Sicherung, Aktualisierung.
 // Der API-Key wird nur gesendet, nie wieder angezeigt.
 
 import React, { useEffect, useState } from 'react';
@@ -10,6 +10,7 @@ import ModelPicker from '../../ui/ModelPicker.jsx';
 import SetupSection from './SetupSection.jsx';
 import ExtensionSection from './ExtensionSection.jsx';
 import AffiliateSection from './AffiliateSection.jsx';
+import UpdateSection from './UpdateSection.jsx';
 import { api } from '../../lib/api.js';
 import { DEFAULT_MODELS, PROVIDER_NAMES } from '../../../shared/llm-models.js';
 
@@ -214,6 +215,10 @@ export default function SettingsView() {
             </label>
           </div>
           {importMsg && <p className="mt-3 text-[14px] text-ink-2">{importMsg}</p>}
+        </Section>
+
+        <Section title="Aktualisierung" text="Holt die neueste Version von GitHub, baut die Oberfläche neu und startet Maßarchiv neu. Garderobe, Fotos und Einstellungen bleiben; die Datenbank wird vorher gesichert. Klappt etwas nicht, kommt die vorherige Version zurück.">
+          <UpdateSection />
         </Section>
       </div>
     </main>
