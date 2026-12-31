@@ -25,8 +25,12 @@ import { shippingRouter } from './routes/shipping.js';
 import { createSetupChecks } from './setup/checks.js';
 import { createInstaller } from './setup/installer.js';
 import { createSetupActions } from './setup/actions.js';
-import { systemDeps } from './setup/system.js';
+import { run, systemDeps } from './setup/system.js';
 import { setupRouter } from './routes/setup.js';
+import { createUpdateSource } from './update/source.js';
+import { createJobFile } from './update/job.js';
+import { createUpdater, createHelperSpawner } from './update/updater.js';
+import { updateRouter } from './routes/update.js';
 import { wishlistRouter } from './routes/wishlist.js';
 import { createDropWatcher } from './drops/watcher.js';
 import { dropsRouter } from './routes/drops.js';
@@ -71,6 +75,17 @@ const installer = createInstaller({
   actions: createSetupActions({ sys: setupSystem, root: config.root }),
   onDone: () => cutoutEngine.refresh(resolveCutoutSetup()),
 });
+const { backup, dailyBackup } = createBackups({ store, dir: config.backupsDir });
+// Neueste Version von GitHub: Ein losgelöster Helfer spielt sie ein, sobald
+// sich dieser Server beendet hat, und startet ihn neu.
+const updater = createUpdater({
+  source: createUpdateSource({ root: config.root, run }),
+  jobFile: createJobFile(config.dataDir),
+  backup,
+  spawnHelper: createHelperSpawner({ root: config.root, dataDir: config.dataDir, getPort: () => port }),
+  stopServer: () => shutdown(),
+  isBusy: () => installer.job().running,
+});
 const appVersion = JSON.parse(fs.readFileSync(path.join(config.root, 'package.json'), 'utf8')).version;
 const importer = createImporter({ store, yupoo, uploadsDir: config.uploadsDir, cutout: cutoutEngine });
 const watcher = createDropWatcher({ store, yupoo });
@@ -100,11 +115,11 @@ const app = createApp({ config, store, getPort: () => port, extraRouters: [
   haulRouter({ store, fx: createFx() }),
   shippingRouter(),
   setupRouter({ checks: setupChecks, installer }),
+  updateRouter({ updater }),
   extRouter({ importer, store, root: config.root, version: appVersion }),
   ...extras.map((x) => x.router),
   webInfo,
 ] });
-const { dailyBackup } = createBackups({ store, dir: config.backupsDir });
 
 async function housekeeping() {
   try {
